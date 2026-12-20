@@ -21,7 +21,7 @@ sudo ./deploy/graphical.sh --enable-pi
 
 The Pi option on this helper assumes [native Pi netboot](raspberry-pi.md) is already installed. On an older Pi installation, check that `overlays/vc4-kms-v3d-pi5.dtbo` is present under the Pi TFTP directory and add `dtoverlay=vc4-kms-v3d-pi5` once to its `config.txt` for KMS graphics. The fresh installer does this automatically.
 
-Both clients need wired DHCP, DNS and access to Alpine's main and community repositories on each boot. They fetch packages into RAM even if the target OS is cached. Use a trusted, isolated deployment network. The default HTTP boot chain carries privileged code and installation credentials. Keep untrusted devices off this network.
+Both clients need wired DHCP, DNS and access to Alpine's main and community repositories on each boot. They fetch packages into RAM even if the target OS is cached. The server keeps a copy of the packages installed after Alpine starts, so later boots load them over the LAN. If that cache fails, the client uses the public mirror. Use a trusted, isolated deployment network. The default HTTP boot chain carries privileged code and installation credentials. Keep untrusted devices off this network.
 
 ## Use the client
 

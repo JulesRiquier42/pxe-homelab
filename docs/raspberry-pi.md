@@ -4,7 +4,7 @@ This path uses the native EEPROM bootloader, built-in Ethernet and a temporary A
 
 ## Prepare the server
 
-Follow the [Arch Linux installation guide](../README.md#install-the-server) with `--enable-proxy --enable-pi`. The installer verifies the Alpine archive and places boot files under `/srv/pxe-homelab/tftp/pi5/`. Alpine retrieves its kernel modules and configuration overlay from the PXE server and installs runtime packages from its repositories. The Pi needs Internet access for that step even when its target image is cached.
+Follow the [Arch Linux installation guide](../README.md#install-the-server) with `--enable-proxy --enable-pi`. The installer verifies the Alpine archive and places boot files under `/srv/pxe-homelab/tftp/pi5/`. Alpine retrieves its kernel modules and configuration overlay from the PXE server and installs runtime packages from its repositories, through the server's package cache when available. The Pi needs Internet access for that step even when its target image is cached.
 
 Add `--enable-gui` at installation for the [graphical client](graphical-client.md). The Pi then starts GTK directly and falls back to the text console if graphics fail. The numbered prompts below describe text mode.
 

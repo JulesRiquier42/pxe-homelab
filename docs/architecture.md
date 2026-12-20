@@ -13,6 +13,8 @@ The Go service embeds the web console, iPXE scripts, installation templates and 
 
 Catalog refresh and image transfer are separate operations. On startup, every six hours and on manual refresh, the service reads upstream indexes and checksum lists. Previously known releases remain available when a source fails. A refresh never schedules an OS image download.
 
+Alpine packages for the diskless clients are separate from OS images. `GET /alpine/…` stores them on first use. It accepts only index and package files from the main and community repositories of the Alpine version in use.
+
 | Request | Effect |
 | --- | --- |
 | `GET /api/state`, `POST /boot/open`, `POST /pi/open`, `POST /client/{platform}/open` | Read available releases or open an existing job. No image transfer starts. |
@@ -38,6 +40,7 @@ The systemd deployment uses `/var/lib/pxe-homelab` for service data. Restrict ba
 | --- | --- |
 | `admin.json` | Salt and derived administrator password. Persists across restarts. |
 | `bootstrap-password` | Initial login secret. Removed on a successful password change. |
+| `alpine/` | Packages fetched by the graphical and Pi clients, at most 2 GiB. Superseded packages are removed when the Alpine index changes. |
 | `catalog.json` | Cached release metadata. |
 | `media/<release-id>/` | ISO or compressed image, manifest, extracted files and a `.ready` marker after preparation. Retained until removed by the operator. |
 | `jobs/<job-id>/` | Per-job files, including large Proxmox copies. The running service cleans up expired jobs. |

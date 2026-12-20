@@ -2,16 +2,23 @@
 # All packages and installer payloads live in the diskless client's RAM.
 (
   platform=$(cat /etc/pxe-platform)
+  # Prefer the server's package cache. Fall back to the public mirror if it fails.
+  printf '%s\n' "$(cat /etc/pxe-base)/alpine/v3.25/main" "$(cat /etc/pxe-base)/alpine/v3.25/community" >/tmp/pxe-repositories
+  mirror=
+  add() {
+    apk add --no-cache --repositories-file /tmp/pxe-repositories "$@" ||
+      apk add --no-cache $mirror "$@"
+  }
   echo 'PXE Homelab  /  Loading the graphical installer…' >/dev/tty1
-  apk add --no-cache python3 lsblk util-linux-misc iproute2 ca-certificates kbd \
+  add python3 lsblk util-linux-misc iproute2 ca-certificates kbd \
     parted e2fsprogs xz || {
       echo 'PXE Homelab  /  Package setup failed. Check network and /var/log/pxe-bootstrap.log' >/dev/tty1
       exit 1
     }
   graphical() {
     echo "PXE Homelab  /  Installing Xorg and GTK in RAM…" >/dev/tty1
-    apk add --no-cache -X https://dl-cdn.alpinelinux.org/alpine/v3.25/community \
-      eudev eudev-openrc udev-init-scripts-openrc xorg-server xinit xkeyboard-config \
+    mirror='-X https://dl-cdn.alpinelinux.org/alpine/v3.25/community'
+    add eudev eudev-openrc udev-init-scripts-openrc xorg-server xinit xkeyboard-config \
       xf86-input-libinput xf86-video-fbdev mesa-dri-gallium font-dejavu \
       py3-gobject3 gtk+3.0 kexec-tools setxkbmap || return 1
     rc-service mdev stop || true
