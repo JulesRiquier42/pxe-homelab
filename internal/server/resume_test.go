@@ -184,3 +184,37 @@ func TestRemoveStaleParts(t *testing.T) {
 		t.Fatal("deleted a file that is still useful")
 	}
 }
+
+func TestRemoveStalePartsStaysInDirectory(t *testing.T) {
+	base := t.TempDir()
+	old := time.Now().Add(-8 * 24 * time.Hour)
+	stale := func(name string) string {
+		t.Helper()
+		path := filepath.Join(base, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("x"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(path, old, old); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	// As a glob, "media[1]" would also match the sibling "media1".
+	sibling := stale("media1/other.part")
+	own := stale("media[1]/image.iso.part")
+	outside := stale("outside/kernel.part")
+	removeStaleParts(filepath.Join(base, "media[1]"))
+	if regularFile(own) || !regularFile(sibling) {
+		t.Fatal("removed the wrong parts")
+	}
+	if err := os.Symlink(filepath.Join(base, "outside"), filepath.Join(base, "media[1]", "boot")); err != nil {
+		t.Skip("symlinks unavailable:", err)
+	}
+	removeStaleParts(filepath.Join(base, "media[1]"))
+	if !regularFile(outside) {
+		t.Fatal("followed a symlinked boot directory")
+	}
+}

@@ -382,6 +382,12 @@ func contentRange(res *http.Response) (start, size int64, ok bool) {
 // to check an old part against, so those downloads always start over.
 func downloadWithSize(ctx context.Context, url, dest, expected string, size, progress func(int64)) error {
 	part, expected := dest+".part", strings.ToLower(expected)
+	// Never write through a link left in place of the part file.
+	if st, e := os.Lstat(part); e == nil && !st.Mode().IsRegular() {
+		if e = os.Remove(part); e != nil {
+			return e
+		}
+	}
 	flags := os.O_CREATE | os.O_RDWR
 	if expected == "" {
 		flags |= os.O_TRUNC
@@ -458,6 +464,10 @@ func downloadWithSize(ctx context.Context, url, dest, expected string, size, pro
 	if res.StatusCode != http.StatusOK && (res.StatusCode != http.StatusPartialContent || total == 0) {
 		return interrupted(fmt.Errorf("HTTP %d", res.StatusCode))
 	}
+	// A resumed transfer only needs room for the missing bytes.
+	if e = requireSpace(filepath.Dir(dest), want-total); e != nil {
+		return interrupted(e)
+	}
 	size(want)
 	buf := make([]byte, 1024*1024)
 	last := total
@@ -493,12 +503,20 @@ func downloadWithSize(ctx context.Context, url, dest, expected string, size, pro
 
 // Delete parts of downloads nobody resumed for a week. Only safe at startup,
 // before any transfer runs.
+// List the directories instead of using a glob, whose patterns would also
+// match characters of the data directory's own path. Links are never followed.
 func removeStaleParts(dir string) {
-	for _, pattern := range []string{"*.part", "boot/*.part"} {
-		names, _ := filepath.Glob(filepath.Join(dir, pattern))
-		for _, name := range names {
-			if st, e := os.Stat(name); e == nil && time.Since(st.ModTime()) > 7*24*time.Hour {
-				os.Remove(name)
+	for _, sub := range []string{dir, filepath.Join(dir, "boot")} {
+		if st, e := os.Lstat(sub); e != nil || !st.IsDir() {
+			continue
+		}
+		entries, _ := os.ReadDir(sub)
+		for _, entry := range entries {
+			if !entry.Type().IsRegular() || !strings.HasSuffix(entry.Name(), ".part") {
+				continue
+			}
+			if info, e := entry.Info(); e == nil && time.Since(info.ModTime()) > 7*24*time.Hour {
+				os.Remove(filepath.Join(sub, entry.Name()))
 			}
 		}
 	}
