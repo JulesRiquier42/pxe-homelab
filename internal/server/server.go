@@ -78,6 +78,7 @@ type App struct {
 	refreshing        bool
 	catalogErrors     []string
 	updated           time.Time
+	packages          alpineCache
 }
 
 func randomHex(n int) string {
@@ -201,6 +202,7 @@ func New(c Config) (*App, error) {
 	mux.HandleFunc("/job-media/", a.jobMedia)
 	mux.HandleFunc("/pi/", a.pi)
 	mux.HandleFunc("/client/", a.client)
+	mux.HandleFunc("/alpine/", a.alpine)
 	a.http = &http.Server{Addr: c.Listen, Handler: a.headers(mux), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 90 * time.Second, MaxHeaderBytes: 1 << 20}
 	go func() {
 		a.refresh()
