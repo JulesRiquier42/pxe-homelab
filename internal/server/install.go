@@ -275,7 +275,13 @@ func installer(p Plan, r Release, base, token string) bootSpec {
 		if r.OS == "centos" {
 			name = "CentOS Stream"
 		}
-		return bootSpec{name, prefix + "/boot/vmlinuz", "ip=dhcp inst.repo=" + r.Repo + " inst.ks=" + seed, prefix + "/boot/initrd.img", ""}
+		// Anaconda appends images/install.img to this URL. Without it, stage2 comes
+		// from the online repository, which may be newer than the cached kernel.
+		stage2 := ""
+		if r.Stage2 {
+			stage2 = " inst.stage2=" + prefix + "/boot"
+		}
+		return bootSpec{name, prefix + "/boot/vmlinuz", "ip=dhcp inst.repo=" + r.Repo + stage2 + " inst.ks=" + seed, prefix + "/boot/initrd.img", ""}
 	case "arch":
 		return bootSpec{"Arch", prefix + "/tree/arch/boot/x86_64/vmlinuz-linux", "ip=dhcp archisobasedir=arch archiso_http_srv=" + prefix + "/tree/ script=" + seed, prefix + "/tree/arch/boot/x86_64/initramfs-linux.img", ""}
 	case "pve", "pbs":
@@ -309,13 +315,7 @@ func prepareMedia(ctx context.Context, dir string, r Release) error {
 		return e
 	}
 	image := filepath.Join(dir, "image.iso")
-	if r.OS == "debian" && r.KernelURL != "" {
-		if e := download(ctx, r.KernelURL, filepath.Join(dir, "boot/linux"), r.KernelSHA, func(int64) {}); e != nil {
-			return e
-		}
-		return download(ctx, r.InitrdURL, filepath.Join(dir, "boot/initrd.gz"), r.InitrdSHA, func(int64) {})
-	}
-	if r.OS == "pve" || r.OS == "pbs" {
+	if netboot(r) || r.OS == "pve" || r.OS == "pbs" {
 		return nil
 	}
 	list, e := exec.CommandContext(ctx, "bsdtar", "-tf", image).Output()
@@ -336,7 +336,9 @@ func prepareMedia(ctx context.Context, dir string, r Release) error {
 				cmd := exec.CommandContext(ctx, "bsdtar", "-xOf", image, original)
 				cmd.Stdout = f
 				e = cmd.Run()
-				f.Close()
+				if ce := f.Close(); e == nil {
+					e = ce
+				}
 				return e
 			}
 		}
@@ -357,7 +359,16 @@ func prepareMedia(ctx context.Context, dir string, r Release) error {
 		if e = extract([]string{"images/pxeboot/vmlinuz"}, "vmlinuz"); e != nil {
 			return e
 		}
-		return extract([]string{"images/pxeboot/initrd.img"}, "initrd.img")
+		if e = extract([]string{"images/pxeboot/initrd.img"}, "initrd.img"); e != nil {
+			return e
+		}
+		if _, ok := paths["images/install.img"]; !ok {
+			return nil
+		}
+		if e = os.MkdirAll(filepath.Join(dir, "boot/images"), 0700); e != nil {
+			return e
+		}
+		return extract([]string{"images/install.img"}, "images/install.img")
 	case "arch":
 		tree := filepath.Join(dir, "tree")
 		if e = os.MkdirAll(tree, 0700); e != nil {

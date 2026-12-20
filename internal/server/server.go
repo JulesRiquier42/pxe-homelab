@@ -377,6 +377,38 @@ func imagePath(dir string, r Release) string {
 	return filepath.Join(dir, "image.iso")
 }
 
+// The official Debian entries boot from netboot files and never read the ISO.
+func netboot(r Release) bool { return r.OS == "debian" && r.KernelURL != "" }
+
+type sourceFile struct{ URL, SHA256, Path string }
+
+func sourceFiles(dir string, r Release) []sourceFile {
+	if netboot(r) {
+		return []sourceFile{
+			{r.KernelURL, r.KernelSHA, filepath.Join(dir, "boot/linux")},
+			{r.InitrdURL, r.InitrdSHA, filepath.Join(dir, "boot/initrd.gz")},
+		}
+	}
+	return []sourceFile{{r.URL, r.SHA256, imagePath(dir, r)}}
+}
+
+func hasStage2(dir string, r Release) bool {
+	return (r.OS == "rocky" || r.OS == "centos") && regularFile(filepath.Join(dir, "boot/images/install.img"))
+}
+
+// Caches from earlier versions may still hold an ISO that is no longer needed.
+func hasMedia(dir string, r Release) bool {
+	if r.URL != "" && hasStage2(dir, r) && regularFile(filepath.Join(dir, "boot/vmlinuz")) && regularFile(filepath.Join(dir, "boot/initrd.img")) {
+		return true
+	}
+	for _, f := range sourceFiles(dir, r) {
+		if !regularFile(f.Path) {
+			return false
+		}
+	}
+	return true
+}
+
 func regularFile(name string) bool {
 	st, err := os.Stat(name)
 	return err == nil && st.Mode().IsRegular()
@@ -384,7 +416,7 @@ func regularFile(name string) bool {
 
 func (a *App) isLocal(r Release) bool {
 	dir := mediaDir(a.cfg.DataDir, r.ID)
-	return regularFile(imagePath(dir, r)) && (r.URL == "" || regularFile(filepath.Join(dir, ".ready")))
+	return hasMedia(dir, r) && (r.URL == "" || regularFile(filepath.Join(dir, ".ready")))
 }
 
 // All three interfaces must agree about which images are already available.
@@ -442,13 +474,14 @@ func (a *App) ensureMedia(r Release, allowDownload bool) error {
 	a.mu.Unlock()
 	defer func() { a.mu.Lock(); close(a.busy[r.ID]); delete(a.busy, r.ID); a.mu.Unlock() }()
 	dir := mediaDir(a.cfg.DataDir, r.ID)
-	image := imagePath(dir, r)
-	present := regularFile(image)
-	if present && regularFile(filepath.Join(dir, ".ready")) {
+	if hasMedia(dir, r) && regularFile(filepath.Join(dir, ".ready")) {
 		return nil
 	}
+	image := imagePath(dir, r)
+	// Unfinished netboot files are small enough to fetch again.
+	present := !netboot(r) && regularFile(image)
 	// Check again inside the preparation lock in case the cache changed
-	// after selection. Official Debian preparation also needs netboot files.
+	// after selection.
 	if !allowDownload && (!present || r.URL != "") {
 		return fmt.Errorf("image indisponible, téléchargement explicite requis")
 	}
@@ -456,8 +489,11 @@ func (a *App) ensureMedia(r Release, allowDownload bool) error {
 		return e
 	}
 	if !present {
-		if r.URL == "" || r.SHA256 == "" {
-			return fmt.Errorf("source ou somme absente")
+		files := sourceFiles(dir, r)
+		for _, f := range files {
+			if f.URL == "" || f.SHA256 == "" {
+				return fmt.Errorf("source ou somme absente")
+			}
 		}
 		// Invalidate orphaned markers before replacing a deleted file.
 		if e := os.Remove(filepath.Join(dir, ".ready")); e != nil && !os.IsNotExist(e) {
@@ -465,15 +501,26 @@ func (a *App) ensureMedia(r Release, allowDownload bool) error {
 		}
 		a.event("info", "Téléchargement de "+r.Name+" "+r.Version+" "+r.Arch, "Downloading "+englishName(r)+" "+r.Version+" "+r.Arch)
 		defer a.lengths.Delete(r.ID)
-		e := downloadWithSize(a.ctx, r.URL, image, r.SHA256, func(size int64) {
-			if size > 0 {
-				a.lengths.Store(r.ID, size)
+		var done int64
+		for i, f := range files {
+			if e := os.MkdirAll(filepath.Dir(f.Path), 0700); e != nil {
+				return e
 			}
-		}, func(n int64) {
-			a.event("info", fmt.Sprintf("%s %s : %d Mio", r.Name, r.Arch, n>>20), fmt.Sprintf("%s %s · %d MiB", englishName(r), r.Arch, n>>20))
-		})
-		if e != nil {
-			return e
+			e := downloadWithSize(a.ctx, f.URL, f.Path, f.SHA256, func(size int64) {
+				// The total is only known once the last file starts.
+				if size > 0 && i == len(files)-1 {
+					a.lengths.Store(r.ID, done+size)
+				}
+			}, func(n int64) {
+				n += done
+				a.event("info", fmt.Sprintf("%s %s : %d Mio", r.Name, r.Arch, n>>20), fmt.Sprintf("%s %s · %d MiB", englishName(r), r.Arch, n>>20))
+			})
+			if e != nil {
+				return e
+			}
+			if info, e := os.Stat(f.Path); e == nil {
+				done += info.Size()
+			}
 		}
 		a.event("info", "SHA256 vérifié pour "+r.Name+" "+r.Arch, "SHA-256 verified for "+englishName(r)+" "+r.Arch)
 	}
@@ -492,6 +539,11 @@ func (a *App) ensureMedia(r Release, allowDownload bool) error {
 	a.mu.Lock()
 	a.local[r.ID] = r
 	a.mu.Unlock()
+	// Everything the installer reads was extracted. An imported ISO is the
+	// administrator's own file, so it always stays.
+	if r.URL != "" && hasStage2(dir, r) {
+		_ = os.Remove(image)
+	}
 	a.event("info", "Image disponible : "+r.Name+" "+r.Arch, "Image available · "+englishName(r)+" "+r.Arch)
 	return nil
 }
@@ -530,6 +582,7 @@ func (a *App) beginJob(p Plan, downloadSHA string) (*Job, error) {
 			j.Error = e.Error()
 			j.ErrorEN = englishError(j.Error)
 		} else {
+			j.Image.Stage2 = hasStage2(mediaDir(a.cfg.DataDir, r.ID), r)
 			j.Status = "ready"
 		}
 		a.mu.Unlock()
@@ -548,11 +601,16 @@ func (a *App) downloadProgress(j Job) (int64, bool) {
 		return 0, false
 	}
 	dir := mediaDir(a.cfg.DataDir, j.Image.ID)
-	info, err := os.Stat(imagePath(dir, j.Image) + ".part")
-	if err != nil {
-		return 0, false
+	var done int64
+	for _, f := range sourceFiles(dir, j.Image) {
+		if info, err := os.Stat(f.Path + ".part"); err == nil {
+			return (done + info.Size()) >> 20, true
+		}
+		if info, err := os.Stat(f.Path); err == nil {
+			done += info.Size()
+		}
 	}
-	return info.Size() >> 20, true
+	return 0, false
 }
 
 func (a *App) static(w http.ResponseWriter, r *http.Request) {

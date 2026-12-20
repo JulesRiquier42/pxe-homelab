@@ -126,17 +126,21 @@ func TestWebJobsRequireCachedMedia(t *testing.T) {
 		t.Fatal(w.Body)
 	}
 	waitForJob(t, a)
-	if err := os.Remove(imagePath(mediaDir(a.cfg.DataDir, iso.ID), iso)); err != nil {
+	dir := mediaDir(a.cfg.DataDir, iso.ID)
+	if regularFile(imagePath(dir, iso)) {
+		t.Fatal("the unused ISO was downloaded")
+	}
+	if err := os.Remove(filepath.Join(dir, "boot/initrd.gz")); err != nil {
 		t.Fatal(err)
 	}
 	if a.releases()[0].Local || a.ensureMedia(iso, false) == nil {
-		t.Fatal("missing ISO treated as local")
+		t.Fatal("missing boot file treated as local")
 	}
 	if w := testPost(t, a.api, "/api/jobs", p); w.Code != 400 {
-		t.Fatal("deleted ISO silently requested")
+		t.Fatal("deleted boot file silently requested")
 	}
-	if hits.Load() != 3 {
-		t.Fatalf("expected only the explicitly requested ISO, kernel and initrd, got %d requests", hits.Load())
+	if hits.Load() != 2 {
+		t.Fatalf("expected only the explicitly requested kernel and initrd, got %d requests", hits.Load())
 	}
 }
 
@@ -167,7 +171,7 @@ func TestIPXECatalogConsent(t *testing.T) {
 	j := waitForJob(t, a)
 	w := httptest.NewRecorder()
 	a.waitScript(w, j.ID, iso.Arch, "en")
-	if hits.Load() != 3 || !strings.Contains(w.Body.String(), "/media/"+iso.ID+"/boot/linux") {
+	if hits.Load() != 2 || !strings.Contains(w.Body.String(), "/media/"+iso.ID+"/boot/linux") {
 		t.Fatalf("unexpected installer response: %s", w.Body)
 	}
 	w = httptest.NewRecorder()

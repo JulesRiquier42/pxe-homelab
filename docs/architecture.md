@@ -28,7 +28,7 @@ The checksum binds the choice to the selected image. The one-time code authorize
 
 Approved transfers use a temporary `.part` file. The server verifies the SHA-256 digest before renaming it. It prepares the boot assets and marks the image ready. Concurrent preparations of the same ID share the work. A failed transfer stops the job. The operator must explicitly request a retry. The server never upgrades a cached image on a schedule.
 
-A client reading local media over the LAN still transfers bytes from the server. OS installers may contact external package repositories. The [compatibility matrix](compatibility.md) lists the main dependencies.
+Official Debian, Rocky and CentOS entries only keep their boot files, not the ISO. A client reading local media over the LAN still transfers bytes from the server. OS installers may contact external package repositories. The [compatibility matrix](compatibility.md) lists the main dependencies.
 
 ## Storage and lifetimes
 
