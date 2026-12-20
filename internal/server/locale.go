@@ -54,6 +54,9 @@ var englishErrors = map[string]string{
 	"Code invalide, expiré ou incompatible":                                  "Invalid, expired or incompatible code",
 	"Image Pi incompatible":                                                  "Incompatible Pi image",
 	"Image incompatible":                                                     "Incompatible image",
+	"dossier de données déjà utilisé par une autre instance":                 "Data directory already used by another instance",
+	"espace disque insuffisant":                                              "Not enough disk space",
+	"image utilisée par une installation en cours":                           "This image is used by an active installation",
 }
 
 var errorDetails = strings.NewReplacer(
@@ -62,6 +65,8 @@ var errorDetails = strings.NewReplacer(
 	"préparation Proxmox échouée", "Proxmox preparation failed",
 	"vérifier l’assistant, xorriso et l’espace disque", "check the assistant, xorriso and free space",
 	" a échoué :", " failed:",
+	"suppression impossible :", "Unable to delete:",
+	"espace disque insuffisant", "not enough disk space",
 )
 
 func englishError(msg string) string {

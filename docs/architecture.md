@@ -19,6 +19,7 @@ Catalog refresh and image transfer are separate operations. On startup, every si
 | `POST /api/refresh` | Refresh release metadata. |
 | `POST /api/fetch` | An authenticated administrator requests one image by ID. The console sends its displayed checksum so the server can reject a stale selection. |
 | `POST /api/import` | Store an administrator-supplied ISO locally. |
+| `POST /api/delete` | Delete a cached or imported image. Refused while an active installation uses it. |
 | `POST /api/jobs` | Prepare a job from local media. A missing file fails the request. |
 | `POST /boot/submit`, `POST /pi/plan`, `POST /client/{platform}/plan` | Validate a client code and plan. A remote image requires an explicit `download_sha256` matching that release. A missing or mismatched approval cannot authorize a download. |
 
@@ -40,13 +41,13 @@ The systemd deployment uses `/var/lib/pxe-homelab` for service data. Restrict ba
 | `bootstrap-password` | Initial login secret. Removed on a successful password change. |
 | `catalog.json` | Cached release metadata. |
 | `media/<release-id>/` | ISO or compressed image, manifest, extracted files and a `.ready` marker after preparation. Retained until removed by the operator. |
-| `jobs/<job-id>/` | Per-job files, including large Proxmox copies. The running service cleans up expired jobs. |
+| `jobs/<job-id>/` | Per-job files, including large Proxmox copies. Removed when the job expires and at startup. |
 | `/srv/pxe-homelab/tftp/` | Bootloaders, iPXE startup script and optional Pi boot files. |
 | `/srv/pxe-homelab/client/` | Graphical UEFI assets and optional Pi graphical startup marker. |
 | `/srv/pxe-homelab/pi/` | Optional Pi kernel module image served over HTTP. |
 | In memory | Sessions last eight hours, client codes 20 minutes, prepared codes two hours and jobs six hours. Restarting clears these and the web log. |
 
-The service can leave job directories behind if stopped before cleanup. Stop the service and verify no clients need the files before removing abandoned copies. Preserve the media directory when upgrading to reuse downloaded images.
+Delete images you no longer need from the console. Preserve the media directory when upgrading to reuse downloaded images.
 
 ## Network and access control
 
