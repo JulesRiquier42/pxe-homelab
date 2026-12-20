@@ -152,6 +152,13 @@ func New(c Config) (*App, error) {
 	if e = os.MkdirAll(filepath.Join(c.DataDir, "jobs"), 0700); e != nil {
 		return nil, e
 	}
+	// Jobs only live in memory, so files left by a previous run are orphans.
+	orphans, _ := os.ReadDir(filepath.Join(c.DataDir, "jobs"))
+	for _, entry := range orphans {
+		if e = os.RemoveAll(filepath.Join(c.DataDir, "jobs", entry.Name())); e != nil {
+			return nil, e
+		}
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	a := &App{cfg: c, ctx: ctx, cancel: cancel, sessions: map[string]time.Time{}, codes: map[string]codeEntry{}, jobs: map[string]*Job{}, catalog: map[string]Release{}, local: map[string]Release{}, busy: map[string]chan struct{}{}, watchers: map[chan Event]bool{}, attempts: map[string][]time.Time{}}
 	credPath := filepath.Join(c.DataDir, "admin.json")
@@ -496,6 +503,43 @@ func (a *App) ensureMedia(r Release, allowDownload bool) error {
 	return nil
 }
 
+// Delete a cached image unless an installation may still read it.
+func (a *App) deleteMedia(id string) error {
+	a.mu.Lock()
+	r, ok := a.local[id]
+	if !ok || !idRE.MatchString(id) {
+		a.mu.Unlock()
+		return fmt.Errorf("version inconnue")
+	}
+	inUse := a.busy[id] != nil
+	for _, j := range a.jobs {
+		if j.Image.ID == id && time.Now().Before(j.Expires) && contains([]string{"preparing", "ready", "started"}, j.Status) {
+			inUse = true
+		}
+	}
+	if inUse {
+		a.mu.Unlock()
+		return fmt.Errorf("image utilisée par une installation en cours")
+	}
+	// Hold the preparation slot so nothing recreates the directory meanwhile.
+	done := make(chan struct{})
+	a.busy[id] = done
+	a.mu.Unlock()
+	e := os.RemoveAll(mediaDir(a.cfg.DataDir, id))
+	a.mu.Lock()
+	if e == nil {
+		delete(a.local, id)
+	}
+	delete(a.busy, id)
+	close(done)
+	a.mu.Unlock()
+	if e != nil {
+		return fmt.Errorf("suppression impossible : %w", e)
+	}
+	a.event("info", "Image supprimée : "+r.Name+" "+r.Version+" "+r.Arch, "Image deleted · "+englishName(r)+" "+r.Version+" "+r.Arch)
+	return nil
+}
+
 // Only a boot client that explicitly approved this exact image can opt in.
 // Web jobs always pass an empty digest and use the cache exclusively.
 func (a *App) beginJob(p Plan, downloadSHA string) (*Job, error) {
@@ -744,6 +788,18 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) {
 			}
 		}()
 		jsonOut(w, map[string]bool{"ok": true})
+	case path == "delete" && r.Method == "POST":
+		var in struct {
+			ID string `json:"id"`
+		}
+		if !decode(w, r, &in) {
+			return
+		}
+		if e := a.deleteMedia(in.ID); e != nil {
+			fail(w, 409, e.Error())
+			return
+		}
+		jsonOut(w, map[string]bool{"ok": true})
 	case path == "codes" && r.Method == "POST":
 		code := strings.ToUpper(randomHex(6))
 		a.mu.Lock()
@@ -836,6 +892,10 @@ func (a *App) importISO(w http.ResponseWriter, r *http.Request) {
 			os.RemoveAll(dir)
 		}
 	}()
+	if e := requireSpace(dir, r.ContentLength); e != nil {
+		fail(w, 507, e.Error())
+		return
+	}
 	f, e := os.OpenFile(filepath.Join(dir, "image.iso"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if e != nil {
 		fail(w, 500, "Écriture impossible")

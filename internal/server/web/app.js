@@ -172,7 +172,7 @@ function button(text, action, cls='secondary', id='') {
 }
 function card(r) {
   const label = r.local ? (r.url ? 'cached':'imported') : r.busy ? 'preparing' : r.url ? 'remote':'missing';
-  const action = r.local ? button(t('configure'),'plan','primary',r.id)
+  const action = r.local ? button(t('configure'),'plan','primary',r.id) + button(t('remove'),'remove','ghost',r.id)
     : r.busy ? button(t('showLog'),'logs')
     : r.url ? button(icon('download')+t('download'),'fetch','secondary',r.id) : button(t('importISO'),'import');
   return `<article class="card" data-release="${esc(r.id)}">
@@ -274,8 +274,8 @@ function settings() {
 }
 function describeCards() {
   $$('.card').forEach(card => {
-    const b = card.querySelector('button');
-    b.setAttribute('aria-label',[b.textContent, ...[...card.querySelectorAll('h3,.version,.tag')].map(e=>e.textContent)].join(' · '));
+    card.querySelectorAll('button').forEach(b =>
+      b.setAttribute('aria-label',[b.textContent, ...[...card.querySelectorAll('h3,.version,.tag')].map(e=>e.textContent)].join(' · ')));
   });
 }
 function focusTarget(el) {
@@ -283,7 +283,10 @@ function focusTarget(el) {
   const action = el.dataset.action;
   return () => {
     if (el.isConnected) return el;
-    if (release) return $$('.card').find(c=>c.dataset.release === release)?.querySelector('button');
+    if (release) {
+      const buttons = [...($$('.card').find(c=>c.dataset.release === release)?.querySelectorAll('button') ?? [])];
+      return buttons.find(b=>b.dataset.action === action) || buttons[0];
+    }
     if (action) return $$('#content [data-action]').find(b=>b.dataset.action === action);
   };
 }
@@ -411,6 +414,28 @@ function downloadModal(id) {
     }
   };
 }
+function removeModal(id) {
+  const image = state.releases.find(r=>r.id===id);
+  if (!image?.local) return;
+  modal('confirmRemove', `<p><strong>${esc(nameOf(image)+' '+image.version+' · '+image.arch)}</strong></p>
+    <p class="muted">${t('removeHint')}</p><div class="error" id="remove-error" role="alert"></div>
+    <div class="form-actions">${button(t('cancel'),'close')}<button id="confirm-remove" class="danger">${t('remove')}</button></div>`);
+  $('#confirm-remove').onclick = async e => {
+    const confirm = e.currentTarget;
+    confirm.disabled = true;
+    try {
+      await api('delete',{id});
+      if (confirm.isConnected) dialog.close();
+      toast(t('removed'));
+      await load();
+    } catch (err) {
+      if (confirm.isConnected) {
+        $('#remove-error').textContent = errorText(err);
+        confirm.disabled = false;
+      }
+    }
+  };
+}
 function importModal() {
   const options = Object.entries({debian:'Debian',ubuntu:'Ubuntu Server',arch:'Arch Linux',rocky:'Rocky Linux',pve:'Proxmox VE',pbs:'Proxmox Backup Server'})
     .map(([id,name])=>`<option value="${id}">${name}</option>`).join('');
@@ -488,6 +513,7 @@ document.addEventListener('click', async e => {
       }
       case 'copy': await copyCode(id); break;
       case 'fetch': downloadModal(id); break;
+      case 'remove': removeModal(id); break;
       case 'refresh': await api('refresh',{}); toast(t('checking')); setTimeout(load,1500); break;
       case 'logout': await api('logout',{}); showLogin(); break;
     }
@@ -529,8 +555,9 @@ document.addEventListener('keydown', e => {
   if (key.toLowerCase() === 'm') { e.preventDefault(); $('#nav [aria-current]').focus(); return; }
   const group = el.closest('#nav, .cards');
   if (!group || !el.matches('button')) return;
-  const items = [...group.querySelectorAll('button')];
-  const index = items.indexOf(el);
+  // Arrows move from card to card. Tab reaches the second button of a card.
+  const items = group.id === 'nav' ? [...group.querySelectorAll('button')] : $$('.card').map(c=>c.querySelector('button'));
+  const index = items.indexOf(group.id === 'nav' ? el : el.closest('.card').querySelector('button'));
   const columns = group.id === 'nav' ? 1 : getComputedStyle(group).gridTemplateColumns.split(' ').length;
   const destinations = {
     ArrowLeft:index-1, ArrowRight:index+1, ArrowUp:index-columns,

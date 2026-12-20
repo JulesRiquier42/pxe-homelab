@@ -357,6 +357,9 @@ func downloadWithSize(ctx context.Context, url, dest, expected string, size, pro
 	if res.StatusCode != 200 {
 		return fmt.Errorf("HTTP %d", res.StatusCode)
 	}
+	if e = requireSpace(filepath.Dir(dest), res.ContentLength); e != nil {
+		return e
+	}
 	size(res.ContentLength)
 	f, e := os.OpenFile(dest+".part", os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0600)
 	if e != nil {

@@ -110,6 +110,13 @@ func prepareProxmoxNative(ctx context.Context, image, out, answerURL string) err
 		return e
 	}
 	defer src.Close()
+	info, e := src.Stat()
+	if e != nil {
+		return e
+	}
+	if e = requireSpace(out, info.Size()); e != nil {
+		return e
+	}
 	dst, e := os.OpenFile(target, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0600)
 	if e != nil {
 		return e
