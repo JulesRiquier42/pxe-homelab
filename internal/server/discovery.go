@@ -73,7 +73,7 @@ func (d *discovery) ubuntu(arch string) {
 		if v < "22.04" || count == 3 {
 			break
 		}
-		if i != 0 && (!strings.HasSuffix(v, ".04") || (v[1]-'0')%2 != 0) {
+		if i != 0 && !isUbuntuLTS(v) {
 			continue
 		}
 		count++
