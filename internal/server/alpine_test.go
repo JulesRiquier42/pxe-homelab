@@ -253,3 +253,53 @@ func TestAlpineVersionMatchesBootFiles(t *testing.T) {
 		}
 	}
 }
+
+func TestAlpineCacheNeverExceedsItsLimit(t *testing.T) {
+	a, server, up := testAlpine(t)
+	original := alpineMaxCache
+	t.Cleanup(func() { alpineMaxCache = original })
+	index := testAlpineIndex("a 1-r0", "b 1-r0", "c 1-r0")
+	alpineMaxCache = int64(len(index)) + 2*100
+	up.Lock()
+	up.files[testRepo+alpineIndex] = index
+	for _, name := range []string{"a-1-r0.apk", "b-1-r0.apk", "c-1-r0.apk"} {
+		up.files[testRepo+name] = bytes.Repeat([]byte(name[:1]), 100)
+	}
+	up.Unlock()
+	if code, _, _ := alpineGet(server, testRepo+alpineIndex); code != 200 {
+		t.Fatal("index not served")
+	}
+	var wg sync.WaitGroup
+	for _, name := range []string{"a-1-r0.apk", "b-1-r0.apk", "c-1-r0.apk"} {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			// A full cache still serves the package.
+			if code, body, e := alpineGet(server, testRepo+name); code != 200 || len(body) != 100 || e != nil {
+				t.Errorf("%s: %d %d %v", name, code, len(body), e)
+			}
+		}()
+	}
+	wg.Wait()
+	if used := a.alpineUsage(); used > alpineMaxCache {
+		t.Fatalf("cache uses %d bytes, limit %d", used, alpineMaxCache)
+	}
+	stored, _ := filepath.Glob(filepath.Join(a.cfg.DataDir, "alpine", "v3.25", "main", "x86_64", "*.apk"))
+	if len(stored) != 2 || a.packages.held != 0 {
+		t.Fatalf("stored %v, %d bytes still reserved", stored, a.packages.held)
+	}
+}
+
+func TestAlpineIndexCountsTowardsTheLimit(t *testing.T) {
+	a, server, _ := testAlpine(t)
+	original := alpineMaxCache
+	t.Cleanup(func() { alpineMaxCache = original })
+	alpineMaxCache = 10
+	// The client then falls back to the public mirror.
+	if code, _, _ := alpineGet(server, testRepo+alpineIndex); code != http.StatusBadGateway {
+		t.Fatalf("index over the limit returned %d", code)
+	}
+	if used := a.alpineUsage(); used > alpineMaxCache {
+		t.Fatalf("cache uses %d bytes, limit %d", used, alpineMaxCache)
+	}
+}

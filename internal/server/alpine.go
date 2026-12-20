@@ -18,14 +18,17 @@ import (
 )
 
 const (
-	alpineVersion  = "v3.25"
-	alpineIndex    = "APKINDEX.tar.gz"
-	alpineFresh    = 10 * time.Minute // between index revalidations
-	alpineRetry    = time.Minute      // same, while the mirror is unreachable
-	alpineStall    = 20 * time.Second // abort a transfer that stops progressing
-	alpineMaxFile  = 256 << 20        // the largest package needed is about 64 MiB
-	alpineMaxCache = 2 << 30
+	alpineVersion = "v3.25"
+	alpineIndex   = "APKINDEX.tar.gz"
+	alpineFresh   = 10 * time.Minute // between index revalidations
+	alpineRetry   = time.Minute      // same, while the mirror is unreachable
+	alpineStall   = 20 * time.Second // abort a transfer that stops progressing
+	alpineMaxFile = 256 << 20        // the largest package needed is about 64 MiB
 )
+
+// Cached files and transfers in progress never take more than this together.
+// A variable for the tests.
+var alpineMaxCache int64 = 2 << 30
 
 // Overridden by the tests.
 var alpineMirror = "https://dl-cdn.alpinelinux.org/alpine/"
@@ -37,6 +40,33 @@ type alpineCache struct {
 	mu    sync.Mutex
 	busy  map[string]chan struct{} // one transfer per file
 	fresh map[string]time.Time     // index path to next revalidation
+	held  int64                    // room reserved by transfers in progress
+}
+
+// Reserve room for a file before writing it. A file of unknown size counts as
+// the largest allowed. Replacing a file only needs the difference.
+func (a *App) reserveAlpine(path string, size int64) (int64, bool) {
+	if size < 0 || size > alpineMaxFile {
+		size = alpineMaxFile
+	}
+	if st, e := os.Stat(path); e == nil {
+		size -= st.Size()
+	}
+	size = max(size, 0)
+	c := &a.packages
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if a.alpineUsage()+c.held+size > alpineMaxCache {
+		return 0, false
+	}
+	c.held += size
+	return size, true
+}
+
+func (a *App) releaseAlpine(size int64) {
+	a.packages.mu.Lock()
+	a.packages.held -= size
+	a.packages.mu.Unlock()
 }
 
 // Serve Alpine packages to the diskless clients, from disk after the first boot.
@@ -150,17 +180,29 @@ func (a *App) fetchAlpine(w http.ResponseWriter, name, path string) (bool, error
 	if res.StatusCode != 200 || res.ContentLength > alpineMaxFile {
 		return reject(fmt.Errorf("%s: HTTP %d, %d bytes", name, res.StatusCode, res.ContentLength))
 	}
-	if e = os.MkdirAll(filepath.Dir(path), 0700); e != nil {
-		return reject(e)
+	// When the cache is full, a package still reaches the client but is not
+	// kept. An index must be stored to be checked, so it fails instead.
+	held, store := a.reserveAlpine(path, res.ContentLength)
+	if !store && w == nil {
+		return reject(fmt.Errorf("package cache is full"))
 	}
-	// Only one transfer writes to this name. A later one truncates any leftover.
-	tmp := path + ".part"
-	f, e := os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0600)
-	if e != nil {
-		return reject(e)
+	var f *os.File
+	var sink io.Writer = io.Discard
+	if store {
+		defer a.releaseAlpine(held)
+		if e = os.MkdirAll(filepath.Dir(path), 0700); e != nil {
+			return reject(e)
+		}
+		// Only one transfer writes to this name. A later one truncates any leftover.
+		tmp := path + ".part"
+		f, e = os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0600)
+		if e != nil {
+			return reject(e)
+		}
+		defer os.Remove(tmp)
+		defer f.Close()
+		sink = f
 	}
-	defer os.Remove(tmp)
-	defer f.Close()
 	var control *http.ResponseController
 	if w != nil {
 		control = http.NewResponseController(w)
@@ -181,7 +223,7 @@ func (a *App) fetchAlpine(w http.ResponseWriter, name, path string) (bool, error
 			e = fmt.Errorf("%s is too large", name)
 			break
 		}
-		if _, we := f.Write(buf[:n]); we != nil {
+		if _, we := sink.Write(buf[:n]); we != nil {
 			e = we
 			break
 		}
@@ -198,6 +240,9 @@ func (a *App) fetchAlpine(w http.ResponseWriter, name, path string) (bool, error
 	if e != io.EOF {
 		return w != nil, e
 	}
+	if f == nil {
+		return false, nil
+	}
 	return false, a.storeAlpine(f, path, res.Header.Get("Last-Modified"))
 }
 
@@ -212,9 +257,6 @@ func (a *App) storeAlpine(f *os.File, path, modified string) error {
 		return e
 	}
 	if !strings.HasSuffix(path, alpineIndex) {
-		if a.alpineUsage() > alpineMaxCache {
-			return fmt.Errorf("package cache is full")
-		}
 		return os.Rename(tmp, path)
 	}
 	current, e := alpinePackages(tmp)
@@ -289,7 +331,8 @@ func (a *App) pruneAlpine(dir string, current map[string]bool) {
 
 func (a *App) alpineUsage() (total int64) {
 	_ = filepath.WalkDir(filepath.Join(a.cfg.DataDir, "alpine"), func(_ string, d fs.DirEntry, e error) error {
-		if e == nil && d.Type().IsRegular() {
+		// Transfers in progress are counted by their reservation.
+		if e == nil && d.Type().IsRegular() && !strings.HasSuffix(d.Name(), ".part") {
 			if info, e := d.Info(); e == nil {
 				total += info.Size()
 			}
