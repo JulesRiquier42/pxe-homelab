@@ -1,0 +1,6 @@
+#!/bin/sh
+# Start the console on the physical display after the Alpine network is up.
+(
+  apk add --no-cache python3 lsblk util-linux-misc parted e2fsprogs xz ca-certificates || exit 1
+  exec setsid python3 /usr/local/bin/pxe-pi.py </dev/tty1 >/dev/tty1 2>&1
+) >/var/log/pxe-bootstrap.log 2>&1 &
