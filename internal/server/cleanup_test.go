@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 )
@@ -29,6 +30,16 @@ func TestStartupRemovesOrphanedJobs(t *testing.T) {
 	defer a.Close()
 	if _, err = os.Stat(orphan); !os.IsNotExist(err) {
 		t.Fatal("orphaned job survived startup")
+	}
+	if runtime.GOOS == "linux" {
+		// A second instance would delete the first one's job files.
+		if second, err := New(Config{DataDir: dir, BaseURL: "http://pxe.example.test"}); err == nil {
+			second.Close()
+			t.Fatal("second instance started on the same data directory")
+		}
+		if _, err = os.Stat(filepath.Join(dir, "jobs")); err != nil {
+			t.Fatal("refused instance touched the data directory:", err)
+		}
 	}
 	// Let the startup refresh finish before restoring the HTTP client.
 	waitUntil(t, func() bool { a.mu.Lock(); defer a.mu.Unlock(); return !a.updated.IsZero() && !a.refreshing })

@@ -58,6 +58,7 @@ type App struct {
 	cfg               Config
 	ctx               context.Context
 	cancel            context.CancelFunc
+	lock              *os.File
 	http              *http.Server
 	mu                sync.Mutex
 	credential        credential
@@ -135,7 +136,26 @@ func (a *App) validPassword(p string) bool {
 	got, e := derive(p, s, cred.Iterations)
 	return e == nil && subtle.ConstantTimeCompare(h, got) == 1
 }
+
+// New refuses a data directory that another instance already uses. Startup
+// removes files that only a running instance can need, such as job copies.
 func New(c Config) (*App, error) {
+	if e := os.MkdirAll(c.DataDir, 0700); e != nil {
+		return nil, e
+	}
+	lock, e := lockDataDir(c.DataDir)
+	if e != nil {
+		return nil, e
+	}
+	a, e := newApp(c)
+	if e != nil {
+		lock.Close()
+		return nil, e
+	}
+	a.lock = lock
+	return a, nil
+}
+func newApp(c Config) (*App, error) {
 	u, e := url.Parse(c.BaseURL)
 	if e != nil || (u.Scheme != "http" && u.Scheme != "https") || !regexp.MustCompile(`^https?://[a-zA-Z0-9.-]+(:[0-9]+)?$`).MatchString(c.BaseURL) {
 		return nil, fmt.Errorf("base-url doit être une origine IPv4 ou DNS HTTP(S), sans chemin")
@@ -243,6 +263,9 @@ func (a *App) Close() {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	a.http.Shutdown(ctx)
+	if a.lock != nil {
+		a.lock.Close()
+	}
 }
 
 var (
