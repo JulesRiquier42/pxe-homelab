@@ -184,6 +184,7 @@ func New(c Config) (*App, error) {
 		if !d.IsDir() || !idRE.MatchString(d.Name()) {
 			continue
 		}
+		removeStaleParts(mediaDir(c.DataDir, d.Name()))
 		b, e := os.ReadFile(filepath.Join(mediaDir(c.DataDir, d.Name()), "manifest.json"))
 		var r Release
 		if e == nil && json.Unmarshal(b, &r) == nil && r.ID == d.Name() {
