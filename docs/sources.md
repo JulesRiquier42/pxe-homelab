@@ -17,7 +17,7 @@ See [catalog discovery](../internal/server/catalog.go) for filename patterns and
 
 ## Technical references
 
-- [iPXE project](https://ipxe.org), [chainloading](https://ipxe.org/howto/chainloading), [menu selection](https://ipxe.org/cmd/choose) and [form fields](https://ipxe.org/cmd/item)
+- [iPXE project](https://ipxe.org), [chainloading](https://ipxe.org/howto/chainloading), [menu selection](https://ipxe.org/cmd/choose), [keyboard shortcuts and form fields](https://ipxe.org/cmd/item) and [console colors](https://ipxe.org/cmd/cpair)
 - [dnsmasq manual](https://thekelleys.org.uk/dnsmasq/docs/dnsmasq-man.html)
 - [Debian preseed](https://wiki.debian.org/DebianInstaller/Preseed/)
 - [Ubuntu autoinstall](https://canonical-subiquity.readthedocs-hosted.com/en/latest/intro-to-autoinstall.html)

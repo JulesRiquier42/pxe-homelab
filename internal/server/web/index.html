@@ -1,48 +1,59 @@
 <!doctype html>
 <html lang="fr">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PXE Homelab</title>
-<link rel="stylesheet" href="/style.css">
-<script src="/app.js" defer></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PXE Homelab</title>
+  <script src="/i18n.js"></script>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
 </head>
 <body>
-<div id="login" class="login-screen hidden">
- <div class="login-brand"><span class="brand-mark">P</span><strong>PXE Homelab</strong></div>
- <form id="login-form" class="login-card">
-  <div class="eyebrow">CONSOLE D’ADMINISTRATION</div>
-  <h1>Connexion</h1>
-  <p>Accède à ton serveur de déploiement.</p>
-  <label>Mot de passe<input name="password" type="password" autocomplete="current-password" required autofocus></label>
-  <button class="primary wide">Se connecter <span>→</span></button>
-  <div id="login-error" class="error" role="alert"></div>
- </form>
-</div>
-<div id="app" class="shell hidden">
- <aside class="sidebar">
-  <div class="brand"><span class="brand-mark">P</span><div><strong>PXE Homelab</strong><small>Network deployment</small></div></div>
-  <div class="nav-label">ESPACE DE TRAVAIL</div>
-  <nav id="nav" aria-label="Navigation principale">
-   <button data-page="overview"><span data-icon="grid"></span>Vue d’ensemble</button>
-   <button data-page="images"><span data-icon="layers"></span>Images système</button>
-   <button data-page="jobs"><span data-icon="play"></span>Installations</button>
-   <button data-page="logs"><span data-icon="terminal"></span>Journal en direct</button>
-   <button data-page="settings"><span data-icon="settings"></span>Paramètres</button>
-  </nav>
-  <div class="sidebar-foot">
-   <div class="node-label">SERVEUR DE DÉPLOIEMENT</div>
-   <div class="node"><span class="node-icon" data-icon="server"></span><div><strong>Arch Linux</strong><small id="node-address">…</small></div><i class="dot"></i></div>
+  <div id="login" class="login-screen hidden">
+    <div class="login-brand"><span class="brand-mark">P</span><strong>PXE Homelab</strong></div>
+    <div class="login-card">
+      <form id="login-form">
+        <div class="eyebrow" data-text="admin"></div>
+        <h1 data-text="login"></h1>
+        <p data-text="loginHint"></p>
+        <label><span data-text="password"></span><input name="password" type="password" autocomplete="current-password" required></label>
+        <button class="primary wide"><span data-text="signIn"></span><span aria-hidden="true">→</span></button>
+        <div id="login-error" class="error" role="alert"></div>
+      </form>
+      <div class="preferences"></div>
+    </div>
   </div>
- </aside>
- <main class="main">
-  <header class="topbar"><div class="breadcrumb">Console <span>/</span> <strong id="crumb">Vue d’ensemble</strong></div>
-   <div class="top-actions"><span class="online"><i class="dot"></i> Service actif</span><button class="avatar" id="account" title="Paramètres du compte" aria-label="Paramètres du compte">A</button></div>
-  </header>
-  <div id="content" class="content"></div>
- </main>
-</div>
-<dialog id="modal"><div id="modal-content"></div></dialog>
-<div id="toast" role="status" class="toast hidden"></div>
+  <div id="app" class="shell hidden">
+    <a class="skip" href="#content" data-text="skip"></a>
+    <aside class="sidebar">
+      <div class="brand"><span class="brand-mark">P</span><div><strong>PXE Homelab</strong><small data-text="deployment"></small></div></div>
+      <div class="nav-label" data-text="workspace"></div>
+      <nav id="nav" data-label="navigation">
+        <button data-page="overview"><span data-icon="grid"></span><span data-text="overview"></span></button>
+        <button data-page="images"><span data-icon="layers"></span><span data-text="images"></span></button>
+        <button data-page="jobs"><span data-icon="play"></span><span data-text="jobs"></span></button>
+        <button data-page="logs"><span data-icon="terminal"></span><span data-text="logs"></span></button>
+        <button data-page="settings"><span data-icon="settings"></span><span data-text="settings"></span></button>
+      </nav>
+      <div class="sidebar-foot">
+        <div class="node-label" data-text="server"></div>
+        <div class="node"><span class="node-icon" data-icon="server"></span><div><strong>Arch Linux</strong><small id="node-address">…</small></div><i class="dot"></i></div>
+      </div>
+    </aside>
+    <main class="main">
+      <header class="topbar">
+        <div class="breadcrumb">Console <span>/</span> <strong id="crumb"></strong></div>
+        <div class="top-actions">
+          <span class="online"><i class="dot"></i><span data-text="online"></span></span>
+          <div class="preferences"></div>
+          <button class="tool" data-action="keyboard" data-label="keyboard" aria-keyshortcuts="?"><span data-icon="keyboard"></span></button>
+          <button class="avatar" id="account" data-label="account">A</button>
+        </div>
+      </header>
+      <div id="content" class="content" tabindex="-1"></div>
+    </main>
+  </div>
+  <dialog id="modal" aria-labelledby="modal-heading"><div id="modal-content"></div></dialog>
+  <div id="toast" role="status" class="toast hidden"></div>
 </body>
 </html>

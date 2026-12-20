@@ -29,9 +29,10 @@ var web embed.FS
 
 type Config struct{ Listen, BaseURL, DataDir, Assistant, Cert, Key string }
 type Event struct {
-	Time    time.Time `json:"time"`
-	Message string    `json:"message"`
-	Level   string    `json:"level"`
+	Time      time.Time `json:"time"`
+	Message   string    `json:"message"`
+	MessageEN string    `json:"messageEn"`
+	Level     string    `json:"level"`
 }
 type Job struct {
 	ID      string    `json:"id"`
@@ -39,6 +40,7 @@ type Job struct {
 	Release string    `json:"release"`
 	Status  string    `json:"status"`
 	Error   string    `json:"error,omitempty"`
+	ErrorEN string    `json:"errorEn,omitempty"`
 	Plan    Plan      `json:"-"`
 	Image   Release   `json:"-"`
 	Expires time.Time `json:"-"`
@@ -228,8 +230,8 @@ func (a *App) headers(next http.Handler) http.Handler {
 		next.ServeHTTP(w, r)
 	})
 }
-func (a *App) event(level, msg string) {
-	e := Event{time.Now().UTC(), msg, level}
+func (a *App) event(level, msg, en string) {
+	e := Event{Time: time.Now().UTC(), Message: msg, MessageEN: en, Level: level}
 	log.Printf("[%s] %s", level, msg)
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -286,7 +288,7 @@ func (a *App) refresh() {
 	}
 	a.refreshing = true
 	a.mu.Unlock()
-	a.event("info", "Actualisation du catalogue officiel")
+	a.event("info", "Actualisation du catalogue officiel", "Refreshing the official catalog")
 	rs, errs := latestCatalog(a.ctx)
 	a.mu.Lock()
 	// Preserve previously known releases when an upstream source is temporarily unavailable.
@@ -315,7 +317,7 @@ func (a *App) refresh() {
 	if len(rs) > 0 {
 		_ = writeJSON(filepath.Join(a.cfg.DataDir, "catalog.json"), all)
 	}
-	a.event("info", fmt.Sprintf("Catalogue actualisé, %d versions, %d avertissements", len(rs), len(errs)))
+	a.event("info", fmt.Sprintf("Catalogue actualisé, %d versions, %d avertissements", len(rs), len(errs)), fmt.Sprintf("Catalog refreshed, %d releases, %d warnings", len(rs), len(errs)))
 }
 
 var idRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,80}$`)
@@ -425,14 +427,16 @@ func (a *App) ensureMedia(r Release, allowDownload bool) error {
 		if e := os.Remove(filepath.Join(dir, ".ready")); e != nil && !os.IsNotExist(e) {
 			return e
 		}
-		a.event("info", "Téléchargement de "+r.Name+" "+r.Version+" "+r.Arch)
-		e := download(a.ctx, r.URL, image, r.SHA256, func(n int64) { a.event("info", fmt.Sprintf("%s %s : %d Mio", r.Name, r.Arch, n>>20)) })
+		a.event("info", "Téléchargement de "+r.Name+" "+r.Version+" "+r.Arch, "Downloading "+englishName(r)+" "+r.Version+" "+r.Arch)
+		e := download(a.ctx, r.URL, image, r.SHA256, func(n int64) {
+			a.event("info", fmt.Sprintf("%s %s : %d Mio", r.Name, r.Arch, n>>20), fmt.Sprintf("%s %s · %d MiB", englishName(r), r.Arch, n>>20))
+		})
 		if e != nil {
 			return e
 		}
-		a.event("info", "SHA256 vérifié pour "+r.Name+" "+r.Arch)
+		a.event("info", "SHA256 vérifié pour "+r.Name+" "+r.Arch, "SHA-256 verified for "+englishName(r)+" "+r.Arch)
 	}
-	a.event("info", "Préparation des fichiers de démarrage : "+r.Name+" "+r.Arch)
+	a.event("info", "Préparation des fichiers de démarrage : "+r.Name+" "+r.Arch, "Preparing boot files for "+englishName(r)+" "+r.Arch)
 	if r.Format != "raw-xz" {
 		if e := prepareMedia(a.ctx, dir, r); e != nil {
 			return e
@@ -447,7 +451,7 @@ func (a *App) ensureMedia(r Release, allowDownload bool) error {
 	a.mu.Lock()
 	a.local[r.ID] = r
 	a.mu.Unlock()
-	a.event("info", "Image disponible : "+r.Name+" "+r.Arch)
+	a.event("info", "Image disponible : "+r.Name+" "+r.Arch, "Image available · "+englishName(r)+" "+r.Arch)
 	return nil
 }
 
@@ -473,7 +477,7 @@ func (a *App) beginJob(p Plan, downloadSHA string) (*Job, error) {
 	a.mu.Lock()
 	a.jobs[id] = j
 	a.mu.Unlock()
-	a.event("info", "Installation demandée pour "+p.Host+" ("+r.Name+")")
+	a.event("info", "Installation demandée pour "+p.Host+" ("+r.Name+")", "Installation requested for "+p.Host+" ("+englishName(r)+")")
 	go func() {
 		e := a.ensureMedia(r, allowDownload)
 		if e == nil && (r.OS == "pve" || r.OS == "pbs") {
@@ -483,14 +487,15 @@ func (a *App) beginJob(p Plan, downloadSHA string) (*Job, error) {
 		if e != nil {
 			j.Status = "failed"
 			j.Error = e.Error()
+			j.ErrorEN = englishError(j.Error)
 		} else {
 			j.Status = "ready"
 		}
 		a.mu.Unlock()
 		if e != nil {
-			a.event("error", "Échec de préparation pour "+p.Host+" : "+e.Error())
+			a.event("error", "Échec de préparation pour "+p.Host+" : "+e.Error(), "Preparation failed for "+p.Host+" · "+englishError(e.Error()))
 		} else {
-			a.event("info", "Installation prête pour "+p.Host)
+			a.event("info", "Installation prête pour "+p.Host, "Installation ready for "+p.Host)
 		}
 	}()
 	return j, nil
@@ -514,7 +519,7 @@ func (a *App) static(w http.ResponseWriter, r *http.Request) {
 		r.URL.Path = "/index.html"
 	}
 	name := strings.TrimPrefix(r.URL.Path, "/")
-	if name != "index.html" && name != "app.js" && name != "style.css" {
+	if name != "index.html" && name != "app.js" && name != "i18n.js" && name != "style.css" {
 		http.NotFound(w, r)
 		return
 	}
@@ -525,7 +530,7 @@ func (a *App) static(w http.ResponseWriter, r *http.Request) {
 	}
 	if name == "index.html" {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	} else if name == "app.js" {
+	} else if name == "app.js" || name == "i18n.js" {
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 	} else {
 		w.Header().Set("Content-Type", "text/css; charset=utf-8")
@@ -541,7 +546,7 @@ func jsonOut(w http.ResponseWriter, v any) {
 func fail(w http.ResponseWriter, status int, msg string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	json.NewEncoder(w).Encode(map[string]string{"error": msg})
+	json.NewEncoder(w).Encode(map[string]string{"error": msg, "errorEn": englishError(msg)})
 }
 func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 	r.Body = http.MaxBytesReader(w, r.Body, 32<<10)
@@ -614,7 +619,7 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) {
 		a.sessions[token] = time.Now().Add(8 * time.Hour)
 		a.mu.Unlock()
 		http.SetCookie(w, &http.Cookie{Name: "pxe_session", Value: token, Path: "/", HttpOnly: true, Secure: strings.HasPrefix(a.cfg.BaseURL, "https://"), SameSite: http.SameSiteStrictMode, MaxAge: 28800})
-		a.event("info", "Connexion à la console")
+		a.event("info", "Connexion à la console", "Signed in to the console")
 		jsonOut(w, map[string]bool{"ok": true})
 		return
 	}
@@ -692,7 +697,7 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) {
 		}
 		go func() {
 			if e := a.ensureMedia(rel, true); e != nil {
-				a.event("error", "Téléchargement ou préparation échoué : "+e.Error())
+				a.event("error", "Téléchargement ou préparation échoué : "+e.Error(), "Download or preparation failed · "+englishError(e.Error()))
 			}
 		}()
 		jsonOut(w, map[string]bool{"ok": true})
@@ -701,7 +706,7 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) {
 		a.mu.Lock()
 		a.codes[code] = codeEntry{Expires: time.Now().Add(20 * time.Minute)}
 		a.mu.Unlock()
-		a.event("info", "Code de configuration client créé")
+		a.event("info", "Code de configuration client créé", "Client setup code created")
 		jsonOut(w, map[string]string{"code": code})
 	case path == "jobs" && r.Method == "POST":
 		var p Plan
@@ -826,7 +831,7 @@ func (a *App) importISO(w http.ResponseWriter, r *http.Request) {
 	a.local[id] = rel
 	a.mu.Unlock()
 	success = true
-	a.event("info", "ISO importée : "+rel.Name+" "+version)
+	a.event("info", "ISO importée : "+rel.Name+" "+version, "ISO imported · "+englishName(rel)+" "+version)
 	jsonOut(w, rel)
 }
 func contains(xs []string, s string) bool {

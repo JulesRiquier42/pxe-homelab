@@ -23,12 +23,32 @@ func script(w http.ResponseWriter, s string) {
 	w.Header().Set("Cache-Control", "no-store")
 	fmt.Fprint(w, s)
 }
-func bootError(w http.ResponseWriter, msg, base, arch string) {
-	script(w, fmt.Sprintf("#!ipxe\necho %s\nsleep 4\nchain --replace %s/boot/menu?arch=%s\n", msg, base, arch))
+
+// Keep firmware labels ASCII-only for text consoles without UTF-8 fonts.
+type bootLanguage string
+
+func (lang bootLanguage) text(en, fr string) string {
+	if lang == "fr" {
+		return fr
+	}
+	return en
 }
+
+func (lang bootLanguage) query(arch string) string {
+	return arch + "&lang=" + string(lang)
+}
+
+func (lang bootLanguage) error(w http.ResponseWriter, en, fr, base, arch string) {
+	script(w, fmt.Sprintf("#!ipxe\necho %s\nsleep 4\nchain --replace %s/boot/menu?arch=%s\n", lang.text(en, fr), base, lang.query(arch)))
+}
+
 func (a *App) boot(w http.ResponseWriter, r *http.Request) {
 	path := strings.TrimPrefix(r.URL.Path, "/boot/")
 	base := a.cfg.BaseURL
+	lang := bootLanguage("en")
+	if r.URL.Query().Get("lang") == "fr" {
+		lang = "fr"
+	}
 	arch := bootArch(r.URL.Query().Get("arch"))
 	if arch == "" {
 		arch = "amd64"
@@ -37,33 +57,47 @@ func (a *App) boot(w http.ResponseWriter, r *http.Request) {
 	case path == "menu" && r.Method == "GET":
 		script(w, fmt.Sprintf(`#!ipxe
 console --x 1024 --y 768 || echo
-menu HOMELAB / Network installer
-item start Browse the OS catalog or start a prepared installation
-item shell iPXE shell
-item exit Return to firmware
+cpair --foreground 7 --background 0 1 || echo
+cpair --foreground 0 --background 6 2 || echo
+cpair --foreground 6 --background 0 3 || echo
+:home
+menu HOMELAB / %s
+item --key i start [I] %s
+item --key l language [L] %s
+item --key s shell [S] %s
+item --key x exit [X] %s
+item --gap %s
 choose target || goto exit
 goto ${target}
+:language
+chain --replace %s/boot/menu?arch=%s&lang=%s
 :start
-form HOMELAB / Installation code
-item --secret pxecode One-time code from the admin console
-present || goto exit
+clear pxecode || echo
+form HOMELAB / %s
+item --secret pxecode %s
+present || goto home
 params
 param code ${pxecode}
 chain --replace %s/boot/open?arch=%s##params
 :shell
 shell
-goto start
+goto home
 :exit
 exit
-`, base, arch))
+`, lang.text("Network installer", "Installation reseau"),
+			lang.text("Browse the OS catalog or start a prepared installation", "Catalogue des OS ou installation preparee"),
+			lang.text("Francais", "English"), lang.text("iPXE shell", "Console iPXE"), lang.text("Return to firmware", "Retour au firmware"),
+			lang.text("Arrows to move / Enter to select / Esc to exit", "Fleches pour naviguer / Entree pour choisir / Echap pour quitter"),
+			base, arch, lang.text("fr", "en"), lang.text("Installation code", "Code d'installation"),
+			lang.text("One-time code from the admin console", "Code a usage unique de la console web"), base, lang.query(arch)))
 	case path == "open" && r.Method == "POST":
 		if !a.allowedAttempt(r) {
-			bootError(w, "Too many attempts", base, arch)
+			lang.error(w, "Too many attempts", "Trop de tentatives", base, arch)
 			return
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, 4096)
 		if r.ParseForm() != nil {
-			bootError(w, "Invalid request", base, arch)
+			lang.error(w, "Invalid request", "Requete invalide", base, arch)
 			return
 		}
 		code := strings.ToUpper(strings.TrimSpace(r.PostForm.Get("code")))
@@ -82,17 +116,17 @@ exit
 		}
 		a.mu.Unlock()
 		if !ok {
-			bootError(w, "Invalid or expired code, or incompatible architecture", base, arch)
+			lang.error(w, "Invalid or expired code, or incompatible architecture", "Code invalide, expire ou architecture incompatible", base, arch)
 			return
 		}
 		if c.JobID != "" {
-			a.waitScript(w, c.JobID, arch)
+			a.waitScript(w, c.JobID, arch, lang)
 			return
 		}
-		a.fieldsScript(w, code, arch)
+		a.fieldsScript(w, code, arch, lang)
 	case path == "submit" && r.Method == "POST":
 		if !a.allowedAttempt(r) {
-			bootError(w, "Too many attempts", base, arch)
+			lang.error(w, "Too many attempts", "Trop de tentatives", base, arch)
 			return
 		}
 		code := strings.ToUpper(r.URL.Query().Get("code"))
@@ -106,12 +140,12 @@ exit
 		}
 		a.mu.Unlock()
 		if !ok {
-			bootError(w, "Code expired, request a new code", base, arch)
+			lang.error(w, "Code expired, request a new code", "Code expire, demande un nouveau code", base, arch)
 			return
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, 8192)
 		if r.ParseForm() != nil {
-			bootError(w, "Invalid form", base, arch)
+			lang.error(w, "Invalid form", "Formulaire invalide", base, arch)
 			return
 		}
 		get := func(k string) string {
@@ -124,55 +158,62 @@ exit
 		p := Plan{Release: get("release"), Host: get("host"), Domain: get("domain"), User: get("user"), Password: r.PostForm.Get("password"), Disk: get("disk"), CIDR: get("cidr"), Gateway: get("gateway"), DNS: get("dns"), MAC: get("mac"), Email: get("email"), Confirm: get("confirm")}
 		rel, ok := a.release(p.Release)
 		if !ok || rel.Arch != arch || rel.Format == "raw-xz" {
-			bootError(w, "Invalid operating system", base, arch)
+			lang.error(w, "Invalid operating system", "Systeme incompatible", base, arch)
 			return
 		}
 		j, e := a.beginJob(p, get("download_sha256"))
 		if e != nil {
-			a.event("warning", "Formulaire client refusé : "+e.Error())
-			bootError(w, "Invalid settings; check the admin console and request a new code", base, arch)
+			a.event("warning", "Formulaire client refusé : "+e.Error(), "Client form rejected · "+englishError(e.Error()))
+			lang.error(w, "Invalid settings, check the admin console and request a new code", "Parametres invalides, consulte le journal et demande un nouveau code", base, arch)
 			return
 		}
-		a.waitScript(w, j.ID, arch)
+		a.waitScript(w, j.ID, arch, lang)
 	case strings.HasPrefix(path, "wait/") && r.Method == "GET":
-		a.waitScript(w, strings.TrimPrefix(path, "wait/"), arch)
+		a.waitScript(w, strings.TrimPrefix(path, "wait/"), arch, lang)
 	default:
 		http.NotFound(w, r)
 	}
 }
-func (a *App) fieldsScript(w http.ResponseWriter, code, arch string) {
+func (a *App) fieldsScript(w http.ResponseWriter, code, arch string, lang bootLanguage) {
 	var b strings.Builder
-	b.WriteString("#!ipxe\n:systems\nmenu HOMELAB / Choose an OS\n")
+	fmt.Fprintf(&b, "#!ipxe\n:systems\nmenu HOMELAB / %s\nitem --gap %s\n", lang.text("Choose an OS", "Choisir un OS"), lang.text("Arrows or digits to select / R to reload / Esc to go back", "Fleches ou chiffres pour choisir / R pour actualiser / Echap pour revenir"))
 	var list []releaseEntry
 	for _, r := range a.releases() {
 		if r.Arch != arch || r.Format == "raw-xz" || !idRE.MatchString(r.ID) {
 			continue
 		}
-		status := "Cached"
+		status := lang.text("Cached", "En cache")
 		if !r.Local {
 			if r.Busy {
-				fmt.Fprintf(&b, "item --gap [Preparing] %s %s\n", r.Name, r.Version)
+				fmt.Fprintf(&b, "item --gap [%s] %s %s\n", lang.text("Preparing", "Preparation"), r.Name, r.Version)
 				continue
 			}
 			if r.URL == "" || r.SHA256 == "" {
 				continue
 			}
-			status = "Download required"
+			status = lang.text("Download required", "A telecharger")
 		}
-		fmt.Fprintf(&b, "item %s [%s] %s %s\n", r.ID, status, r.Name, r.Version)
+		number := len(list) + 1
+		if number <= 9 {
+			fmt.Fprintf(&b, "item --key %d %s [%d] [%s] %s %s\n", number, r.ID, number, status, r.Name, r.Version)
+		} else {
+			fmt.Fprintf(&b, "item %s [%s] %s %s\n", r.ID, status, r.Name, r.Version)
+		}
 		list = append(list, r)
 	}
-	b.WriteString("item reload Reload the server catalog\nitem cancel Cancel\nchoose selected || goto cancel\ngoto ${selected}\n")
+	fmt.Fprintf(&b, "item --key r reload [R] %s\nitem cancel %s\nchoose selected || goto cancel\ngoto ${selected}\n", lang.text("Reload the server catalog", "Actualiser le catalogue"), lang.text("Cancel", "Annuler"))
 	for _, r := range list {
 		fmt.Fprintf(&b, ":%s\nset pxerelease %s\nset pxedownload -\n", r.ID, r.ID)
 		if !r.Local {
-			fmt.Fprintf(&b, `menu Download %s %s (%s) to the server?
-item back Back to the OS list
-item approve Download this image when I submit the installation
+			fmt.Fprintf(&b, `menu %s / %s %s (%s)
+item back %s
+item approve %s
 choose --default back decision || goto systems
 iseq ${decision} approve || goto systems
 set pxedownload %s
-`, r.Name, r.Version, r.Arch, r.SHA256)
+`, lang.text("Download to server?", "Telecharger sur le serveur ?"), r.Name, r.Version, r.Arch,
+				lang.text("Back to the OS list", "Retour a la liste des OS"),
+				lang.text("Download this image when I submit the installation", "Telecharger cette image a la validation de l'installation"), r.SHA256)
 		}
 		b.WriteString("goto fields\n")
 	}
@@ -181,6 +222,8 @@ params
 param code %s
 chain --replace %s/boot/open?arch=%s##params
 :fields
+clear pxepass || echo
+clear pxeconfirm || echo
 set pxehost node
 set pxedomain home.arpa
 set pxeuser admin
@@ -190,19 +233,24 @@ set pxegateway -
 set pxedns -
 set pxemac -
 set pxeemail admin@home.arpa
-form HOMELAB / Installation settings
-item pxehost Hostname
-item pxedomain Domain
-item pxeuser User (ignored for Proxmox)
-item --secret pxepass New system password (12+ characters)
-item pxedisk Target disk, e.g. /dev/nvme0n1
-item pxecidr IPv4 CIDR or - for DHCP
-item pxegateway Gateway or -
-item pxedns DNS or -
-item pxemac Network MAC or -
-item pxeemail Email for Proxmox
-item pxeconfirm Type ERASE to erase the target disk
-present || goto cancel
+form HOMELAB / %s
+`, code, a.cfg.BaseURL, lang.query(arch), lang.text("Installation settings", "Parametres d'installation"))
+	for _, field := range []struct{ key, en, fr string }{
+		{"pxehost", "Hostname", "Nom d'hote"},
+		{"pxedomain", "Domain", "Domaine"},
+		{"pxeuser", "User (ignored for Proxmox)", "Utilisateur (ignore pour Proxmox)"},
+		{"--secret pxepass", "New system password (12+ characters)", "Mot de passe systeme (12 caracteres min.)"},
+		{"pxedisk", "Target disk, e.g. /dev/nvme0n1", "Disque cible, ex. /dev/nvme0n1"},
+		{"pxecidr", "IPv4 CIDR or - for DHCP", "IPv4/prefixe ou - pour DHCP"},
+		{"pxegateway", "Gateway or -", "Passerelle ou -"},
+		{"pxedns", "DNS or -", "DNS ou -"},
+		{"pxemac", "Network MAC or -", "Adresse MAC ou -"},
+		{"pxeemail", "Email for Proxmox", "E-mail Proxmox"},
+		{"pxeconfirm", "Type ERASE to erase the target disk", "Saisir ERASE pour effacer le disque cible"},
+	} {
+		fmt.Fprintf(&b, "item %s %s\n", field.key, lang.text(field.en, field.fr))
+	}
+	fmt.Fprintf(&b, `present || goto systems
 params
 param release ${pxerelease}
 param download_sha256 ${pxedownload}
@@ -220,12 +268,12 @@ param confirm ${pxeconfirm}
 chain --replace %s/boot/submit?code=%s&arch=%s##params
 :cancel
 chain --replace %s/boot/menu?arch=%s
-`, code, a.cfg.BaseURL, arch, a.cfg.BaseURL, code, arch, a.cfg.BaseURL, arch)
+`, a.cfg.BaseURL, code, lang.query(arch), a.cfg.BaseURL, lang.query(arch))
 	script(w, b.String())
 }
-func (a *App) waitScript(w http.ResponseWriter, id, arch string) {
+func (a *App) waitScript(w http.ResponseWriter, id, arch string, lang bootLanguage) {
 	if len(id) != 32 {
-		bootError(w, "Invalid installation", a.cfg.BaseURL, arch)
+		lang.error(w, "Invalid installation", "Installation invalide", a.cfg.BaseURL, arch)
 		return
 	}
 	a.mu.Lock()
@@ -236,20 +284,20 @@ func (a *App) waitScript(w http.ResponseWriter, id, arch string) {
 	}
 	a.mu.Unlock()
 	if !ok || copy.Image.Arch != arch || time.Now().After(copy.Expires) {
-		bootError(w, "Installation expired or architecture mismatch", a.cfg.BaseURL, arch)
+		lang.error(w, "Installation expired or architecture mismatch", "Installation expiree ou architecture incompatible", a.cfg.BaseURL, arch)
 		return
 	}
 	switch copy.Status {
 	case "ready", "started", "finished":
 		script(w, bootScript(copy.Plan, copy.Image, a.cfg.BaseURL, id))
 	case "failed":
-		bootError(w, "Preparation failed; inspect the admin console", a.cfg.BaseURL, arch)
+		lang.error(w, "Preparation failed, inspect the admin console", "Echec de la preparation, consulte le journal", a.cfg.BaseURL, arch)
 	default:
-		message := "Preparing installation..."
+		message := lang.text("Preparing installation...", "Preparation de l'installation...")
 		if mib, ok := a.downloadProgress(copy); ok {
-			message = fmt.Sprintf("Downloading %s %s on the server... %d MiB", copy.Image.Name, copy.Image.Version, mib)
+			message = fmt.Sprintf("%s %s %s ... %d MiB", lang.text("Downloading", "Telechargement de"), copy.Image.Name, copy.Image.Version, mib)
 		}
-		script(w, fmt.Sprintf("#!ipxe\necho HOMELAB / %s\nsleep 3\nchain --replace %s/boot/wait/%s?arch=%s\n", message, a.cfg.BaseURL, id, arch))
+		script(w, fmt.Sprintf("#!ipxe\necho HOMELAB / %s\nsleep 3\nchain --replace %s/boot/wait/%s?arch=%s\n", message, a.cfg.BaseURL, id, lang.query(arch)))
 	}
 }
 func serveSafe(w http.ResponseWriter, r *http.Request, root, relative string) {
@@ -347,7 +395,7 @@ func (a *App) report(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if contains([]string{"partition", "packages", "bootloader", "finalizing"}, parts[1]) {
-		a.event("info", j.Host+" : "+map[string]string{"partition": "partitionnement", "packages": "installation des paquets", "bootloader": "configuration du démarrage", "finalizing": "finalisation"}[parts[1]])
+		a.event("info", j.Host+" : "+map[string]string{"partition": "partitionnement", "packages": "installation des paquets", "bootloader": "configuration du démarrage", "finalizing": "finalisation"}[parts[1]], j.Host+" · "+map[string]string{"partition": "partitioning", "packages": "installing packages", "bootloader": "configuring bootloader", "finalizing": "finalizing"}[parts[1]])
 		fmt.Fprint(w, "ok")
 		return
 	}
@@ -357,7 +405,7 @@ func (a *App) report(w http.ResponseWriter, r *http.Request) {
 		p.Status = status
 	}
 	a.mu.Unlock()
-	a.event("info", j.Host+" : "+map[string]string{"start": "installation démarrée", "finish": "étape finale atteinte", "failed": "échec signalé"}[parts[1]])
+	a.event("info", j.Host+" : "+map[string]string{"start": "installation démarrée", "finish": "étape finale atteinte", "failed": "échec signalé"}[parts[1]], j.Host+" · "+map[string]string{"start": "installation started", "finish": "final stage reached", "failed": "failure reported"}[parts[1]])
 	fmt.Fprint(w, "ok")
 }
 func (a *App) jobMedia(w http.ResponseWriter, r *http.Request) {

@@ -1,0 +1,125 @@
+"use strict";
+
+// Load preferences before the stylesheet paints. Keep them on this device only.
+function readPreference(name) {
+  try { return localStorage.getItem('pxe.' + name); } catch { return null; }
+}
+function savePreference(name, value) {
+  try { localStorage.setItem('pxe.' + name, value); } catch { /* Private browsing */ }
+}
+const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
+let language = readPreference('language') === 'en' ? 'en' : 'fr';
+let theme = readPreference('theme');
+function applyPreferences() {
+  const root = document.documentElement;
+  root.lang = language;
+  root.dataset.theme = ['light', 'dark'].includes(theme) ? theme : (systemDark.matches ? 'dark' : 'light');
+}
+applyPreferences();
+const uiText = {
+  overview: ['Vue d’ensemble', 'Overview'],
+  images: ['Images système', 'System images'],
+  jobs: ['Installations', 'Installations'],
+  logs: ['Journal en direct', 'Live log'],
+  settings: ['Paramètres', 'Settings'],
+  admin: ['Console d’administration', 'Admin console'],
+  login: ['Connexion', 'Sign in'],
+  loginHint: ['Accède à ton serveur de déploiement.', 'Access your deployment server.'],
+  password: ['Mot de passe', 'Password'],
+  signIn: ['Se connecter', 'Sign in'],
+  skip: ['Aller au contenu', 'Skip to content'],
+  deployment: ['Déploiement réseau', 'Network deployment'],
+  workspace: ['Espace de travail', 'Workspace'],
+  navigation: ['Navigation principale', 'Main navigation'],
+  server: ['Serveur de déploiement', 'Deployment server'],
+  online: ['Service actif', 'Service online'],
+  account: ['Paramètres du compte', 'Account settings'],
+  light: ['Activer le thème clair', 'Switch to light theme'],
+  dark: ['Activer le thème sombre', 'Switch to dark theme'],
+  language: ['Langue', 'Language'],
+  keyboard: ['Raccourcis clavier', 'Keyboard shortcuts'],
+  next: ['Passer au contrôle suivant ou précédent', 'Move to the next or previous control'],
+  arrows: ['Parcourir le menu et les images', 'Move through the menu and image cards'],
+  firstLast: ['Aller au premier ou au dernier élément', 'Jump to the first or last item'],
+  activate: ['Activer le bouton sélectionné', 'Activate the focused button'],
+  find: ['Rechercher une image', 'Search for an image'],
+  dismiss: ['Fermer une fenêtre ou vider la recherche', 'Close a dialog or clear search'],
+  help: ['Afficher cette aide', 'Show this help'],
+  shift: ['Maj', 'Shift'], enter: ['Entrée', 'Enter'], space: ['Espace', 'Space'],
+  home: ['Début', 'Home'], end: ['Fin', 'End'], escape: ['Échap', 'Esc'],
+  pageKeys: ['Ouvrir une section dans l’ordre du menu', 'Open a section in menu order'],
+  navShortcut: ['Revenir au menu principal', 'Focus the main menu'],
+  shortcutHint: ['Les raccourcis à une touche sont inactifs pendant la saisie.', 'Single-key shortcuts are off while typing.'],
+  console: ['Console de déploiement', 'Deployment console'],
+  intro: ['Prépare tes images et installe tes machines depuis le réseau local.', 'Prepare images and install systems over your local network.'],
+  newJob: ['Nouvelle installation', 'New installation'],
+  clientCode: ['Code client', 'Client code'],
+  cachedCount: ['Images en cache', 'Cached images'],
+  activeCount: ['Installations actives', 'Active installations'],
+  releases: ['Versions disponibles', 'Available releases'],
+  catalog: ['Catalogue des images', 'Image catalog'],
+  manual: ['Seules les images que tu choisis sont téléchargées.', 'Only the images you choose are downloaded.'],
+  all: ['Tout voir', 'View all'],
+  loading: ['Actualisation du catalogue en cours. Consulte le journal si aucune image n’apparaît.', 'Refreshing the catalog. Check the log if no images appear.'],
+  recent: ['Activité récente', 'Recent activity'],
+  events: ['Événements du serveur en direct.', 'Live events from your server.'],
+  fullLog: ['Journal complet', 'Full log'],
+  noEvents: ['Aucun événement pour le moment.', 'No events yet.'],
+  cached: ['En cache', 'Cached'], imported: ['Importée', 'Imported'],
+  preparing: ['Préparation en cours', 'Preparing'], remote: ['À télécharger', 'Download required'],
+  missing: ['Fichier manquant', 'Missing file'], configure: ['Configurer', 'Configure'],
+  showLog: ['Voir le journal', 'View log'], download: ['Télécharger', 'Download'],
+  importISO: ['Importer un ISO', 'Import ISO'], refresh: ['Actualiser', 'Refresh'],
+  refreshHint: ['Actualiser vérifie les versions disponibles sans télécharger d’image.', 'Refresh checks for available releases without downloading images.'],
+  search: ['Rechercher une distribution', 'Search distributions'],
+  architectures: ['Toutes les architectures', 'All architectures'],
+  unavailable: ['Certaines sources sont indisponibles. Les versions déjà connues restent affichées.', 'Some sources are unavailable. Previously known releases are still shown.'],
+  noMatches: ['Aucune image correspondante.', 'No matching images.'],
+  jobsHint: ['Suivi des préparations et des démarrages.', 'Track preparation and network boot progress.'],
+  machine: ['Machine', 'Machine'], image: ['Image', 'Image'], status: ['État', 'Status'],
+  noJobs: ['Aucune installation active.', 'No active installations.'],
+  ready: ['Prête', 'Ready'], started: ['Démarrée', 'Started'], finished: ['Étape finale', 'Final stage'],
+  failed: ['Échec', 'Failed'], warning: ['Attention', 'Warning'], error: ['Erreur', 'Error'], info: ['Info', 'Info'],
+  logsHint: ['Événements du serveur et étapes signalées par les installateurs.', 'Server events and stages reported by installers.'],
+  settingsHint: ['Configuration de la console et du serveur.', 'Manage the console and server.'],
+  access: ['Accès au serveur', 'Server access'], address: ['Adresse des clients', 'Server URL for clients'],
+  adminPassword: ['Mot de passe administrateur', 'Administrator password'],
+  current: ['Mot de passe actuel', 'Current password'], newPassword: ['Nouveau mot de passe', 'New password'],
+  change: ['Modifier le mot de passe', 'Change password'], logout: ['Se déconnecter', 'Sign out'],
+  changed: ['Mot de passe modifié', 'Password changed'],
+  chooseImage: ['Choisir une image', 'Choose an image'],
+  noLocal: ['Aucune image locale disponible pour cette installation.', 'No local image is available for this installation.'],
+  getImage: ['Télécharge ou importe une image, ou utilise un code client pour choisir l’OS au démarrage.', 'Download or import an image, or use a client code to choose the OS at boot.'],
+  seeImages: ['Voir les images', 'Browse images'],
+  prepare: ['Préparer une installation', 'Prepare an installation'],
+  localHint: ['Seules les images locales sont proposées. Le code permettra de démarrer l’installation sur le client.', 'Only local images are listed. Use the code to start installation on the client.'],
+  hostname: ['Nom d’hôte', 'Hostname'], domain: ['Domaine', 'Domain'], user: ['Utilisateur Linux', 'Linux user'],
+  systemPassword: ['Mot de passe du système', 'System password'], disk: ['Disque cible', 'Target disk'],
+  diskHint: ['Ce disque sera entièrement effacé.', 'All data on this disk will be erased.'],
+  cidr: ['IPv4 / préfixe', 'IPv4 / prefix'], dhcp: ['Vide pour DHCP', 'Leave blank for DHCP'],
+  gateway: ['Passerelle', 'Gateway'], mac: ['Adresse MAC', 'MAC address'], optional: ['Facultatif', 'Optional'],
+  mail: ['E-mail Proxmox', 'Proxmox email'], confirmation: ['Confirmation', 'Confirmation'],
+  erase: ['Saisir ERASE', 'Type ERASE'],
+  planWarning: ['L’installation effacera le disque indiqué. Proxmox exige une IP statique et un e-mail. Pour Ubuntu en réseau statique, renseigne la MAC.', 'Installation erases the selected disk. Proxmox requires a static IP and email. For Ubuntu with a static IP, enter the MAC address.'],
+  createCode: ['Créer le code', 'Generate code'],
+  prepared: ['Installation préparée', 'Installation prepared'],
+  clientTitle: ['Code de configuration client', 'Client setup code'],
+  useCode: ['Saisis ce code au démarrage du client pour installer l’image locale sélectionnée.', 'Enter this code at boot to install the selected local image.'],
+  openCatalog: ['Saisis ce code au démarrage du client pour ouvrir le catalogue. Tu pourras utiliser une image locale ou confirmer le téléchargement de la version de ton choix.', 'Enter this code at boot to browse the catalog. Use a local image or approve a download for the release you choose.'],
+  once: ['Code à usage unique et à durée limitée.', 'This time-limited code works once.'],
+  copy: ['Copier', 'Copy'], close: ['Fermer', 'Close'], cancel: ['Annuler', 'Cancel'],
+  confirmDownload: ['Télécharger cette image ?', 'Download this image?'],
+  downloadHint: ['Le serveur téléchargera et vérifiera cette version. Les mises à jour nécessiteront aussi ton accord.', 'The server will download and verify this release. Future updates will also need your approval.'],
+  downloadStarted: ['Téléchargement lancé. Suis sa progression dans le journal.', 'Download started. Follow progress in the live log.'],
+  distribution: ['Distribution', 'Distribution'], architecture: ['Architecture', 'Architecture'],
+  version: ['Version', 'Version'], isoFile: ['Fichier ISO', 'ISO file'], upload: ['Importer', 'Import'],
+  uploading: ['Envoi', 'Uploading'], uploaded: ['ISO importé', 'ISO imported'],
+  uploadFailed: ['Échec de l’import', 'Import failed'], disconnected: ['Connexion interrompue', 'Connection interrupted'],
+  copied: ['Code copié', 'Code copied'], selectCode: ['Sélectionne le code pour le copier', 'Select the code to copy it'],
+  checking: ['Vérification des versions lancée', 'Checking for releases'],
+  serverError: ['Erreur du serveur', 'Server error'], invalid: ['Réponse invalide', 'Invalid response'],
+  ubuntuPi: ['Ubuntu Server pour Pi', 'Ubuntu Server for Pi']
+};
+function t(key) {
+  return uiText[key]?.[language === 'en' ? 1 : 0] ?? key;
+}

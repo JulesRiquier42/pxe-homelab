@@ -11,5 +11,7 @@ jobs:
       - run: go test -race ./...
       - run: go vet ./...
       - run: bash -n deploy/install.sh
+      - run: bash tests/network.sh
       - run: python3 -B -m unittest discover -s tests
       - run: node --check internal/server/web/app.js
+      - run: node --test tests/interface.test.js

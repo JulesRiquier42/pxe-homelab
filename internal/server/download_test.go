@@ -166,12 +166,12 @@ func TestIPXECatalogConsent(t *testing.T) {
 	}
 	j := waitForJob(t, a)
 	w := httptest.NewRecorder()
-	a.waitScript(w, j.ID, iso.Arch)
+	a.waitScript(w, j.ID, iso.Arch, "en")
 	if hits.Load() != 3 || !strings.Contains(w.Body.String(), "/media/"+iso.ID+"/boot/linux") {
 		t.Fatalf("unexpected installer response: %s", w.Body)
 	}
 	w = httptest.NewRecorder()
-	a.fieldsScript(w, "NEXT", iso.Arch)
+	a.fieldsScript(w, "NEXT", iso.Arch, "en")
 	if !strings.Contains(w.Body.String(), "[Cached] Debian 1") || strings.Contains(w.Body.String(), "item approve") {
 		t.Fatal("cached image requires another download")
 	}

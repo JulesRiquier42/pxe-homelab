@@ -46,7 +46,7 @@ func (a *App) pi(w http.ResponseWriter, r *http.Request) {
 			fail(w, 400, "Progression invalide")
 			return
 		}
-		a.event("info", fmt.Sprintf("%s : image reçue, %d Mio", j.Host, n))
+		a.event("info", fmt.Sprintf("%s : image reçue, %d Mio", j.Host, n), fmt.Sprintf("%s · received %d MiB", j.Host, n))
 		jsonOut(w, map[string]bool{"ok": true})
 		return
 	}
@@ -56,7 +56,7 @@ func (a *App) pi(w http.ResponseWriter, r *http.Request) {
 			fail(w, 404, "Installation inconnue")
 			return
 		}
-		state := map[string]any{"status": j.Status, "error": j.Error}
+		state := map[string]any{"status": j.Status, "error": j.Error, "errorEn": j.ErrorEN}
 		if mib, ok := a.downloadProgress(j); ok {
 			state["download_mib"] = mib
 		}

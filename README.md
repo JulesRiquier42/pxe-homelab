@@ -14,7 +14,29 @@ PXE Homelab serves Linux and Proxmox installers over IPv4 from an Arch Linux hos
 | At a Raspberry Pi 5 | Use the same type of client code in the [native Pi console](docs/raspberry-pi.md). Choose a compatible compressed disk image. |
 | In the browser | Download a specific release or import a supported ISO. Select a local image, configure the target and enter the resulting installation code at the client. |
 
-The web console and native Pi prompts are in French. This guide includes the corresponding on-screen labels. The iPXE menu is in English.
+The web console, iPXE menus and native Pi prompts support English and French. Each environment has its own language selection. Interface preferences do not change the installed system’s [locale or keyboard layout](docs/compatibility.md#before-deploying).
+
+## Language, theme and keyboard
+
+Choose **FR** or **EN** on the sign-in screen or in the console header. Use the moon or sun button to switch between dark and light mode. The console starts in French and follows the operating system theme until you choose a theme. Preferences are saved in the current browser when local storage is available.
+
+| Web console keys | Action |
+| --- | --- |
+| `Tab` / `Shift+Tab` | Move forward or backward through controls. |
+| Arrow keys, `Home`, `End` | Move between sidebar items or image cards, or jump to the first or last item. |
+| `Enter` / `Space` | Activate a focused button. A download prompt starts with Cancel selected. |
+| `1` through `5` | Open Overview, System images, Installations, Live log or Settings, in that order. |
+| `/` | Open the image search. Use the down arrow or Enter to focus the first match. |
+| `M` | Return focus to the current section in the sidebar. |
+| `Esc` | Close a dialog or clear search. Press again in an empty search field to focus the sidebar. |
+| `?` | Show keyboard help. The keyboard button in the header opens the same guide. |
+
+Typing in a field or working in a dialog suspends global shortcuts. Closing a dialog restores focus to the control that opened it when available. Live updates preserve the search field and the password form.
+
+### At the boot client
+
+- **iPXE** starts in English. Use `L` on the main menu to switch languages and `I` to enter a code. Navigate with the arrows and Enter, use `1` through `9` for the first nine choices, and press `R` to reload the catalog. Escape returns from the settings form to the image list. The menu requests a dark background with a cyan selection where the firmware supports color commands. French labels use ASCII for firmware compatibility.
+- **Raspberry Pi 5** offers `1` for French or `2` for English at startup. Select images and available disks by number. Check the full device path before confirming. See [the Pi guide](docs/raspberry-pi.md).
 
 > **Data loss warning**
 >
@@ -42,6 +64,8 @@ ip -br -4 addr show
 ```
 
 ### 2. Choose the network
+
+The installer can detect the subnet and mask from a single IPv4 address on the default route interface. For a server with several interfaces, a VPN or more than one address, explicitly select the deployment LAN with `PXE_INTERFACE` and `PXE_SERVER_IP`. Detection stops if the choice is ambiguous.
 
 Find the IPv4 address and interface that clients can reach. Use the corresponding subnet address and dotted netmask. The following values are documentation examples. **Replace them with your own before running the installer.**
 
@@ -140,4 +164,4 @@ make test build
 ./bin/pxe-homelab -listen 127.0.0.1:8080 -base-url http://127.0.0.1:8080 -data ./data
 ```
 
-Run `go test -race ./...` for the server tests and `python3 -B -m unittest discover -s tests` for the Pi selection prompts. Set `PXE_LIVE_TEST=1` to include a check against the official metadata sources. That check requires Internet access and does not download OS images. The automated tests do not perform a full installation on physical hardware.
+Run `go test -race ./...` for the server tests, `python3 -B -m unittest discover -s tests` for the Pi prompts and `node --test tests/interface.test.js` for browser preferences and translations. Set `PXE_LIVE_TEST=1` to include a check against the official metadata sources. That check requires Internet access and does not download OS images. The automated tests do not perform a full installation on physical hardware.

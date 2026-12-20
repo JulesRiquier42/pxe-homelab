@@ -8,7 +8,8 @@ from unittest.mock import mock_open, patch
 
 SCRIPT = Path(__file__).resolve().parents[1] / "internal/server/pi/pxe-pi.py"
 with patch("builtins.open", mock_open(read_data="http://pxe.example.test")):
-    choose_image = runpy.run_path(str(SCRIPT))["choose_image"]
+    client = runpy.run_path(str(SCRIPT))
+    choose_image = client["choose_image"]
 
 REMOTE = {"name": "Pi OS", "version": "2", "local": False, "sha256": "a" * 64}
 LOCAL = {"name": "Pi OS", "version": "1", "local": True, "sha256": "b" * 64}
@@ -31,6 +32,21 @@ class PiCatalogTests(unittest.TestCase):
     def test_reload_uses_the_same_code(self):
         with patch.dict(choose_image.__globals__, {"request": self.reload}):
             self.assertEqual(self.choose("R", "1"), (LOCAL, ""))
+
+    def test_select_english_and_decline_by_default(self):
+        with patch("builtins.input", side_effect=["2"]):
+            self.assertEqual(client["choose_language"](), "en")
+        with patch.dict(choose_image.__globals__, {"LANGUAGE": "en"}):
+            self.assertEqual(self.choose("2", "", "1"), (LOCAL, ""))
+            self.assertEqual(self.choose("2", "yes"), (REMOTE, REMOTE["sha256"]))
+
+    def test_disk_choice_excludes_mounted_devices(self):
+        available = [("/dev/sda", "1T", True), ("/dev/mmcblk0", "16G", False)]
+        with patch.dict(choose_image.__globals__, {"disks": lambda: available}), redirect_stdout(io.StringIO()):
+            with patch("builtins.input", side_effect=["/dev/sda", "1"]):
+                self.assertEqual(client["choose_disk"](), "/dev/mmcblk0")
+            with patch("builtins.input", return_value=""):
+                self.assertIsNone(client["choose_disk"]())
 
     def reload(self, path, data):
         self.assertEqual((path, data), ("/pi/open", {"code": "CODE"}))

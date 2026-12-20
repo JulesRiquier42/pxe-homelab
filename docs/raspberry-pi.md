@@ -28,9 +28,9 @@ This example tries the network first, then the SD card, and repeats. Save the se
 ## Select and install an image
 
 1. Connect Ethernet, a display and a keyboard. In the web console, generate a **Client code** (`Code client`).
-2. Boot the Pi from the network and enter the code. The local console lists compatible images and their cache status. Type `R` to reload the server list, or press Enter with a blank selection to cancel.
-3. Enter an image number. A cached image proceeds directly to configuration. For a remote image, type `oui` to authorize the download. Pressing Enter accepts the default `non` and returns to the list.
-4. Choose the disk and enter the host, user and network settings. Type `ERASE` to submit the plan. Only then can the server download the selected image. Watch the transfer progress on the client.
+2. Boot the Pi from the network. Select `1` for French (default) or `2` for English, then enter the code. The local console lists compatible images and their cache status. Type `R` to reload the server list, or press Enter with a blank selection to cancel.
+3. Enter an image number. A cached image proceeds directly to configuration. For a remote image, type `yes` in English or `oui` in French to authorize the download. Pressing Enter declines and returns to the list.
+4. Choose an unmounted disk by number or exact path, check the displayed device name and enter the host, user and network settings. An empty disk selection cancels the installation. Type `ERASE` to submit the plan. Only then can the server download the selected image. Watch the transfer progress on the client.
 5. Check the disk path again. The Pi refuses missing or mounted disks. Type `ERASE` followed by a space and the exact device path shown on screen to begin writing.
 6. Wait for verification and configuration to finish. Power off, select the installed disk in the boot order, then start the Pi.
 

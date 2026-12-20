@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Add light and dark themes and English and French controls to the sign-in page and console. Browser preferences persist locally.
+- Add keyboard navigation, shortcuts, accessible dialog focus and a keyboard help panel. Preserve focus and form input during live updates.
+- Offer bilingual boot menus and keyboard shortcuts in iPXE, plus language selection and numbered disk choices on Raspberry Pi 5.
+
+- Detect the installation network from local IPv4 settings and use loopback for standalone development.
 - Require an explicit download choice for uncached OS images. Catalog refreshes retrieve metadata only.
 - Show compatible local and remote images in the iPXE and native Raspberry Pi catalogs. Operators can decline, choose another release or approve one download when submitting the plan.
 - Display server download progress on the boot client. Reuse prepared images without downloading them again.

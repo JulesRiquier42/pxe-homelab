@@ -18,14 +18,11 @@ done
 [[ ! -e /etc/systemd/system/pxe-homelab.service ]] || {
   echo "Installation existante. Voir la procédure de mise à jour dans README.md." >&2; exit 1;
 }
-ip=${PXE_SERVER_IP:-192.168.1.10}
-network=${PXE_NETWORK:-192.168.1.0}
-mask=${PXE_NETMASK:-255.255.255.0}
 port=${PXE_PORT:-8080}
-[[ "$ip" =~ ^[0-9.]+$ && "$network" =~ ^[0-9.]+$ && "$mask" =~ ^[0-9.]+$ && "$port" =~ ^[0-9]+$ ]] || exit 2
+[[ "$port" =~ ^[0-9]{1,5}$ ]] && (( 10#$port >= 1 && 10#$port <= 65535 )) || exit 2
 
-packages=(libarchive openssl xorriso zstd curl)
-(( proxy == 0 )) || packages+=(dnsmasq iproute2)
+packages=(libarchive openssl xorriso zstd curl iproute2)
+(( proxy == 0 )) || packages+=(dnsmasq)
 missing=()
 for package in "${packages[@]}"; do
   pacman -Q "$package" >/dev/null 2>&1 || missing+=("$package")
@@ -38,11 +35,10 @@ if (( ${#missing[@]} )); then
     echo "Installer ces paquets ou relancer avec --install-deps." >&2; exit 1
   fi
 fi
-if (( proxy )); then
-  iface=${PXE_INTERFACE:-$(ip -o -4 addr show | awk -v target="$ip" '$4 ~ ("^" target "/") {sub(/@.*/, "", $2); print $2; exit}')}
-  [[ "$iface" =~ ^[a-zA-Z0-9_.:-]+$ ]] || { echo "Interface introuvable pour $ip." >&2; exit 1; }
-  ip -4 addr show dev "$iface" | grep -q "$ip/" || { echo "IP absente de $iface." >&2; exit 1; }
-fi
+# shellcheck source=network.sh
+source "$root/deploy/network.sh"
+resolve_pxe_network "$(ip -o -4 route show default)" "$(ip -o -4 addr show scope global)"
+printf 'Deployment interface %s, server %s, network %s, mask %s\n' "$iface" "$ip" "$network" "$mask"
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT

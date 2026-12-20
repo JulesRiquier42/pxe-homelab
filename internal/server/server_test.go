@@ -51,16 +51,16 @@ func TestValidation(t *testing.T) {
 	}
 }
 func TestSeedsAndBoot(t *testing.T) {
-	p := Plan{Host: "node", Domain: "home.arpa", User: "admin", Hash: "$6$salt$hash", Disk: "/dev/sda", CIDR: "192.168.1.30/24", Gateway: "192.168.1.1", DNS: "192.168.1.1", Email: "admin@example.com"}
+	p := Plan{Host: "node", Domain: "home.arpa", User: "admin", Hash: "$6$salt$hash", Disk: "/dev/sda", CIDR: "192.0.2.30/24", Gateway: "192.0.2.1", DNS: "192.0.2.1", Email: "admin@example.com"}
 	for _, osName := range []string{"debian", "ubuntu", "arch", "rocky", "pve", "pbs"} {
-		seed := seedFor(p, osName, "http://192.168.1.10:8080", "abc")
+		seed := seedFor(p, osName, "http://192.0.2.10:8080", "abc")
 		if seed == "" || !strings.Contains(seed, "node") {
 			t.Fatalf("missing seed for %s", osName)
 		}
 		if osName == "arch" && !strings.Contains(seed, "'$6$salt$hash'") {
 			t.Fatal("shell hash not quoted")
 		}
-		boot := bootScript(p, Release{ID: "test", OS: osName, Repo: "https://example.com/"}, "http://192.168.1.10:8080", "abc")
+		boot := bootScript(p, Release{ID: "test", OS: osName, Repo: "https://example.com/"}, "http://192.0.2.10:8080", "abc")
 		if !strings.HasPrefix(boot, "#!ipxe") {
 			t.Fatal(osName)
 		}
@@ -78,7 +78,7 @@ func TestChecksums(t *testing.T) {
 	}
 }
 func TestAuthAndBootGuards(t *testing.T) {
-	a := &App{cfg: Config{BaseURL: "http://192.168.1.10:8080"}, credential: makeCredential("test-password-long"), sessions: map[string]time.Time{}, codes: map[string]codeEntry{}, jobs: map[string]*Job{}, catalog: map[string]Release{}, local: map[string]Release{}, attempts: map[string][]time.Time{}, watchers: map[chan Event]bool{}}
+	a := &App{cfg: Config{BaseURL: "http://192.0.2.10:8080"}, credential: makeCredential("test-password-long"), sessions: map[string]time.Time{}, codes: map[string]codeEntry{}, jobs: map[string]*Job{}, catalog: map[string]Release{}, local: map[string]Release{}, attempts: map[string][]time.Time{}, watchers: map[chan Event]bool{}}
 	req := httptest.NewRequest("GET", "/api/state", nil)
 	w := httptest.NewRecorder()
 	a.api(w, req)

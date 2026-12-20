@@ -6,3 +6,13 @@
 .env
 *.key
 *.pem
+.env.*
+!.env.example
+*.img.xz
+*.p12
+*.pfx
+bootstrap-password
+admin.json
+service.env
+*.log
+__pycache__/
