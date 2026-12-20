@@ -2,7 +2,7 @@ package server
 
 import (
 	"context"
-	"crypto/hmac"
+	"crypto/pbkdf2"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -50,8 +50,9 @@ type codeEntry struct {
 	Expires time.Time
 }
 type credential struct {
-	Salt string `json:"salt"`
-	Hash string `json:"hash"`
+	Salt       string `json:"salt"`
+	Hash       string `json:"hash"`
+	Iterations int    `json:"iterations"`
 }
 type App struct {
 	cfg               Config
@@ -87,29 +88,37 @@ func randomHex(n int) string {
 	return hex.EncodeToString(b)
 }
 
-// PBKDF2-HMAC-SHA256, one 32-byte block.
-func derive(password string, salt []byte) []byte {
-	mac := hmac.New(sha256.New, []byte(password))
-	mac.Write(salt)
-	mac.Write([]byte{0, 0, 0, 1})
-	u := mac.Sum(nil)
-	out := append([]byte(nil), u...)
-	for i := 1; i < 310000; i++ {
-		mac.Reset()
-		mac.Write(u)
-		u = mac.Sum(u[:0])
-		for j := range out {
-			out[j] ^= u[j]
-		}
+const (
+	// Files written before the count was stored always used this value.
+	legacyIterations  = 310000
+	defaultIterations = 600000
+	maxIterations     = 10000000
+)
+
+// PBKDF2-HMAC-SHA256 with a 32-byte key.
+func derive(password string, salt []byte, iterations int) ([]byte, error) {
+	return pbkdf2.Key(sha256.New, password, salt, iterations, 32)
+}
+func parseCredential(b []byte) (credential, error) {
+	cred := credential{Iterations: legacyIterations}
+	if e := json.Unmarshal(b, &cred); e != nil {
+		return cred, e
 	}
-	return out
+	if cred.Iterations < legacyIterations || cred.Iterations > maxIterations {
+		return cred, fmt.Errorf("admin.json : nombre d’itérations invalide")
+	}
+	return cred, nil
 }
 func makeCredential(password string) credential {
 	salt := make([]byte, 16)
 	if _, e := rand.Read(salt); e != nil {
 		panic(e)
 	}
-	return credential{hex.EncodeToString(salt), hex.EncodeToString(derive(password, salt))}
+	hash, e := derive(password, salt, defaultIterations)
+	if e != nil {
+		panic(e)
+	}
+	return credential{hex.EncodeToString(salt), hex.EncodeToString(hash), defaultIterations}
 }
 func (a *App) validPassword(p string) bool {
 	a.mu.Lock()
@@ -123,7 +132,8 @@ func (a *App) validPassword(p string) bool {
 	if e != nil {
 		return false
 	}
-	return subtle.ConstantTimeCompare(h, derive(p, s)) == 1
+	got, e := derive(p, s, cred.Iterations)
+	return e == nil && subtle.ConstantTimeCompare(h, got) == 1
 }
 func New(c Config) (*App, error) {
 	u, e := url.Parse(c.BaseURL)
@@ -158,7 +168,7 @@ func New(c Config) (*App, error) {
 		}
 	} else if e != nil {
 		return nil, e
-	} else if e = json.Unmarshal(b, &a.credential); e != nil {
+	} else if a.credential, e = parseCredential(b); e != nil {
 		return nil, e
 	}
 	if b, e = os.ReadFile(filepath.Join(c.DataDir, "catalog.json")); e == nil {
@@ -227,12 +237,23 @@ func (a *App) Close() {
 	defer cancel()
 	a.http.Shutdown(ctx)
 }
+
+var (
+	bodyTimeout = 30 * time.Second
+	streamCheck = 20 * time.Second
+)
+
 func (a *App) headers(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+		// Bound slow request bodies. net/http clears the deadline once a body is
+		// complete, and an authenticated ISO import lifts it.
+		if r.Body != nil && r.Body != http.NoBody {
+			_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(bodyTimeout))
+		}
 		next.ServeHTTP(w, r)
 	})
 }
@@ -631,6 +652,8 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if len(in.Password) > 256 || !a.validPassword(in.Password) {
+			// allowedAttempt bounds these events per address.
+			a.event("warning", "Échec de connexion à la console depuis "+remoteIP(r), "Failed console sign-in from "+remoteIP(r))
 			fail(w, 401, "Identifiants invalides")
 			return
 		}
@@ -766,7 +789,7 @@ func (a *App) stream(w http.ResponseWriter, r *http.Request) {
 	defer func() { a.mu.Lock(); delete(a.watchers, ch); a.mu.Unlock() }()
 	fmt.Fprint(w, ": connected\n\n")
 	f.Flush()
-	t := time.NewTicker(20 * time.Second)
+	t := time.NewTicker(streamCheck)
 	defer t.Stop()
 	for {
 		select {
@@ -775,10 +798,17 @@ func (a *App) stream(w http.ResponseWriter, r *http.Request) {
 		case <-a.ctx.Done():
 			return
 		case e := <-ch:
+			// Stop after logout, expiry or a password change.
+			if !a.authenticated(r) {
+				return
+			}
 			b, _ := json.Marshal(e)
 			fmt.Fprintf(w, "data: %s\n\n", b)
 			f.Flush()
 		case <-t.C:
+			if !a.authenticated(r) {
+				return
+			}
 			fmt.Fprint(w, ": keepalive\n\n")
 			f.Flush()
 		}
@@ -812,6 +842,8 @@ func (a *App) importISO(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h := sha256.New()
+	// Large uploads may take hours. Recorders in tests do not support deadlines.
+	_ = http.NewResponseController(w).SetReadDeadline(time.Time{})
 	_, e = io.Copy(io.MultiWriter(f, h), http.MaxBytesReader(w, r.Body, 32<<30))
 	ce := f.Close()
 	if e != nil || ce != nil {

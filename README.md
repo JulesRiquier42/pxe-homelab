@@ -78,7 +78,7 @@ Find the IPv4 address and interface that clients can reach. Use the correspondin
 | `PXE_NETWORK` | `192.0.2.0` | Network address of the deployment subnet |
 | `PXE_NETMASK` | `255.255.255.0` | IPv4 subnet mask, here for a /24 |
 | `PXE_INTERFACE` | `enp3s0` | LAN interface for proxy DHCP and TFTP. Omit to detect it from the server IP |
-| `PXE_PORT` | `8080` | TCP port for the web console, boot files and installer responses |
+| `PXE_PORT` | `8080` | TCP port for the web console, boot files and installer responses, 1024 or higher |
 
 ```bash
 sudo env PXE_SERVER_IP=192.0.2.20 PXE_NETWORK=192.0.2.0 \

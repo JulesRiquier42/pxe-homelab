@@ -9,9 +9,17 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version: '1.24.x'
+          go-version: stable
+          check-latest: true
       - run: go test -race ./...
       - run: go vet ./...
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+      - name: shellcheck
+        run: |
+          curl -fsSL --retry 3 https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.linux.x86_64.tar.gz -o "$RUNNER_TEMP/shellcheck.tar.gz"
+          echo "11b3672390576d2dc9d7172d52d51a90f917100b07e0f840a1a96bcc6bc9294e  $RUNNER_TEMP/shellcheck.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/shellcheck.tar.gz" -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP/shellcheck-v0.12.0/shellcheck" --severity=error deploy/*.sh tests/network.sh internal/server/client/local.start internal/server/pi/local.start
       - run: bash -n deploy/install.sh
       - run: bash -n deploy/graphical.sh && sh -n internal/server/client/local.start
       - run: sudo apt-get update && sudo apt-get install -y xvfb xauth python3-gi gir1.2-gtk-3.0

@@ -11,7 +11,11 @@ import (
 )
 
 func TestDerive(t *testing.T) {
-	got := fmtHex(derive("test-password", []byte("test-salt")))
+	key, err := derive("test-password", []byte("test-salt"), legacyIterations)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := fmtHex(key)
 	want := "69b53dd0771ecdab06c70c925cdd75b87a4735fb3281509d3f35702cd9db9a91"
 	if got != want {
 		t.Fatalf("PBKDF2 mismatch: %s", got)

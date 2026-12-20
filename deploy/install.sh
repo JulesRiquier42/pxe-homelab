@@ -21,7 +21,10 @@ done
   echo "Installation existante. Voir la procédure de mise à jour dans README.md." >&2; exit 1;
 }
 port=${PXE_PORT:-8080}
-[[ "$port" =~ ^[0-9]{1,5}$ ]] && (( 10#$port >= 1 && 10#$port <= 65535 )) || exit 2
+# The service runs unprivileged and cannot bind ports below 1024.
+[[ "$port" =~ ^[0-9]{1,5}$ ]] && (( 10#$port >= 1024 && 10#$port <= 65535 )) || {
+  echo "PXE_PORT doit être compris entre 1024 et 65535." >&2; exit 2;
+}
 
 packages=(libarchive openssl xorriso zstd curl iproute2)
 (( proxy == 0 )) || packages+=(dnsmasq)
