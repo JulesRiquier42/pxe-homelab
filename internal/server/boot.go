@@ -310,13 +310,16 @@ func serveSafe(w http.ResponseWriter, r *http.Request, root, relative string) {
 		http.NotFound(w, r)
 		return
 	}
-	path := filepath.Join(root, clean)
-	resolved, e := filepath.EvalSymlinks(path)
+	// Resolve the root too. It may be relative or live behind a symlink.
+	abs, e := filepath.Abs(root)
+	if e == nil {
+		abs, e = filepath.EvalSymlinks(abs)
+	}
 	if e != nil {
 		http.NotFound(w, r)
 		return
 	}
-	abs, e := filepath.Abs(root)
+	resolved, e := filepath.EvalSymlinks(filepath.Join(abs, clean))
 	if e != nil || !strings.HasPrefix(resolved, abs+string(os.PathSeparator)) {
 		http.NotFound(w, r)
 		return
