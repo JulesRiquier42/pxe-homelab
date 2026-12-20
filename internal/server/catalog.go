@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -57,14 +58,34 @@ func fetchText(ctx context.Context, u string) (string, error) {
 	b, e := io.ReadAll(io.LimitReader(res.Body, 8<<20))
 	return string(b), e
 }
-func versionsForPi(index string) []string {
-	matches := regexp.MustCompile(`href="([0-9]{2}\.[0-9]{2})/"`).FindAllStringSubmatch(index, -1)
-	out := []string{}
-	for _, m := range matches {
-		out = append(out, m[1])
+
+// LTS series are the April releases of even years.
+func isUbuntuLTS(series string) bool {
+	return len(series) == 5 && strings.HasSuffix(series, ".04") && (series[1]-'0')%2 == 0
+}
+
+// latestPoint returns the highest version listed between prefix and suffix.
+// SHA256SUMS keeps 26.04 next to 26.04.1, so the first match is not the newest.
+func latestPoint(sums, prefix, suffix string) string {
+	best := ""
+	for _, m := range regexp.MustCompile(regexp.QuoteMeta(prefix)+`([0-9]+(?:\.[0-9]+)*)`+regexp.QuoteMeta(suffix)).FindAllStringSubmatch(sums, -1) {
+		if best == "" || newerVersion(m[1], best) {
+			best = m[1]
+		}
 	}
-	sort.Sort(sort.Reverse(sort.StringSlice(out)))
-	return out
+	return best
+}
+func newerVersion(a, b string) bool {
+	x, y := strings.Split(a, "."), strings.Split(b, ".")
+	for i := 0; i < len(x) && i < len(y); i++ {
+		var m, n int
+		fmt.Sscan(x[i], &m)
+		fmt.Sscan(y[i], &n)
+		if m != n {
+			return m > n
+		}
+	}
+	return len(x) > len(y)
 }
 func releaseID(osName, version, arch string) string {
 	return osName + "-" + strings.ReplaceAll(strings.ToLower(version), ".", "-") + "-" + arch
@@ -84,86 +105,143 @@ func checksumFor(s, name string) string {
 	}
 	return ""
 }
-func latestCatalog(ctx context.Context) ([]Release, []string) {
-	var out []Release
-	var errs []string
-	add := func(r Release) {
-		if r.SHA256 != "" {
-			out = append(out, r)
-		} else {
-			errs = append(errs, r.Name+" "+r.Arch+": checksum absent")
-		}
-	}
-	for _, a := range []string{"amd64", "arm64"} {
-		// Debian's current ISO and netboot artifacts share the stable suite.
-		dir := "https://cdimage.debian.org/debian-cd/current/" + a + "/iso-cd/"
-		sums, e := fetchText(ctx, dir+"SHA256SUMS")
-		if e != nil {
-			errs = append(errs, "Debian "+a+": "+e.Error())
-			continue
-		}
-		name := regexp.MustCompile(`debian-[0-9.]+-` + a + `-netinst\.iso`).FindString(sums)
-		if name == "" {
-			errs = append(errs, "Debian "+a+": ISO introuvable")
-			continue
-		}
-		netbase := "https://deb.debian.org/debian/dists/stable/main/installer-" + a + "/current/images/netboot/debian-installer/" + a + "/"
-		netSums, e := fetchText(ctx, "https://deb.debian.org/debian/dists/stable/main/installer-"+a+"/current/images/SHA256SUMS")
-		if e != nil {
-			errs = append(errs, "Debian netboot "+a+": "+e.Error())
-			continue
-		}
-		kernelSHA := checksumFor(netSums, "./netboot/debian-installer/"+a+"/linux")
-		initrdSHA := checksumFor(netSums, "./netboot/debian-installer/"+a+"/initrd.gz")
-		if kernelSHA == "" || initrdSHA == "" {
-			errs = append(errs, "Debian netboot "+a+": sommes absentes")
-			continue
-		}
 
-		add(Release{ID: releaseID("debian", strings.TrimSuffix(strings.TrimPrefix(name, "debian-"), "-"+a+"-netinst.iso"), a), Name: "Debian", OS: "debian", Arch: a, Version: strings.TrimSuffix(strings.TrimPrefix(name, "debian-"), "-"+a+"-netinst.iso"), URL: dir + name, SHA256: checksumFor(sums, name), KernelURL: netbase + "linux", InitrdURL: netbase + "initrd.gz", KernelSHA: kernelSHA, InitrdSHA: initrdSHA})
-	}
-	index, e := fetchText(ctx, "https://releases.ubuntu.com/")
-	if e != nil {
-		errs = append(errs, "Ubuntu: "+e.Error())
+// source collects the results of one publisher. Every goroutine owns its source,
+// and results are merged in a fixed order once all of them are done.
+type source struct {
+	ctx  context.Context
+	out  []Release
+	errs []string
+}
+
+func (s *source) warn(message string) { s.errs = append(s.errs, message) }
+func (s *source) add(r Release) {
+	if r.SHA256 != "" {
+		s.out = append(s.out, r)
 	} else {
-		versions := regexp.MustCompile(`href="([0-9]{2}\.[0-9]{2})/"`).FindAllStringSubmatch(index, -1)
-		sort.Slice(versions, func(i, j int) bool { return versions[i][1] > versions[j][1] })
-		if len(versions) > 0 {
-			v := versions[0][1]
-			for _, a := range []string{"amd64", "arm64"} {
-				dir := "https://releases.ubuntu.com/" + v + "/"
-				if a == "arm64" {
-					dir = "https://cdimage.ubuntu.com/releases/" + v + "/release/"
-				}
-				sums, e := fetchText(ctx, dir+"SHA256SUMS")
-				if e != nil {
-					errs = append(errs, "Ubuntu "+a+": "+e.Error())
-					continue
-				}
-				name := regexp.MustCompile(`ubuntu-[0-9.]+-live-server-` + a + `\.iso`).FindString(sums)
-				if name == "" {
-					errs = append(errs, "Ubuntu "+a+": ISO introuvable")
-					continue
-				}
-				add(Release{ID: releaseID("ubuntu", strings.TrimSuffix(strings.TrimPrefix(name, "ubuntu-"), "-live-server-"+a+".iso"), a), Name: "Ubuntu Server", OS: "ubuntu", Arch: a, Version: strings.TrimSuffix(strings.TrimPrefix(name, "ubuntu-"), "-live-server-"+a+".iso"), URL: dir + name, SHA256: checksumFor(sums, name)})
-			}
+		s.warn(r.Name + " " + r.Arch + ": checksum absent")
+	}
+}
+
+// gather runs the lookups concurrently, then appends their results in argument order.
+func (s *source) gather(lookups ...func(*source)) {
+	parts := make([]source, len(lookups))
+	var wg sync.WaitGroup
+	for i, lookup := range lookups {
+		parts[i].ctx = s.ctx
+		wg.Add(1)
+		go func() { defer wg.Done(); lookup(&parts[i]) }()
+	}
+	wg.Wait()
+	for _, part := range parts {
+		s.out = append(s.out, part.out...)
+		s.errs = append(s.errs, part.errs...)
+	}
+}
+
+func latestCatalog(ctx context.Context) ([]Release, []string) {
+	s := &source{ctx: ctx}
+	s.gather(
+		func(s *source) { s.debian("amd64") },
+		func(s *source) { s.debian("arm64") },
+		(*source).ubuntu,
+		(*source).archLinux,
+		(*source).rocky,
+		(*source).proxmox,
+		(*source).raspios,
+	)
+	sort.SliceStable(s.out, func(i, j int) bool { return s.out[i].Name+s.out[i].Arch < s.out[j].Name+s.out[j].Arch })
+	return s.out, s.errs
+}
+
+func (s *source) debian(a string) {
+	// Debian's current ISO and netboot artifacts share the stable suite.
+	dir := "https://cdimage.debian.org/debian-cd/current/" + a + "/iso-cd/"
+	sums, e := fetchText(s.ctx, dir+"SHA256SUMS")
+	if e != nil {
+		s.warn("Debian " + a + ": " + e.Error())
+		return
+	}
+	name := regexp.MustCompile(`debian-[0-9.]+-` + a + `-netinst\.iso`).FindString(sums)
+	if name == "" {
+		s.warn("Debian " + a + ": ISO introuvable")
+		return
+	}
+	netbase := "https://deb.debian.org/debian/dists/stable/main/installer-" + a + "/current/images/netboot/debian-installer/" + a + "/"
+	netSums, e := fetchText(s.ctx, "https://deb.debian.org/debian/dists/stable/main/installer-"+a+"/current/images/SHA256SUMS")
+	if e != nil {
+		s.warn("Debian netboot " + a + ": " + e.Error())
+		return
+	}
+	kernelSHA := checksumFor(netSums, "./netboot/debian-installer/"+a+"/linux")
+	initrdSHA := checksumFor(netSums, "./netboot/debian-installer/"+a+"/initrd.gz")
+	if kernelSHA == "" || initrdSHA == "" {
+		s.warn("Debian netboot " + a + ": sommes absentes")
+		return
+	}
+
+	s.add(Release{ID: releaseID("debian", strings.TrimSuffix(strings.TrimPrefix(name, "debian-"), "-"+a+"-netinst.iso"), a), Name: "Debian", OS: "debian", Arch: a, Version: strings.TrimSuffix(strings.TrimPrefix(name, "debian-"), "-"+a+"-netinst.iso"), URL: dir + name, SHA256: checksumFor(sums, name), KernelURL: netbase + "linux", InitrdURL: netbase + "initrd.gz", KernelSHA: kernelSHA, InitrdSHA: initrdSHA})
+}
+
+func (s *source) ubuntu() {
+	index, e := fetchText(s.ctx, "https://releases.ubuntu.com/")
+	if e != nil {
+		s.warn("Ubuntu: " + e.Error())
+		return
+	}
+	for _, v := range recent(index, `href="([0-9]{2}\.[0-9]{2})/"`, 16) {
+		if isUbuntuLTS(v) {
+			s.gather(func(s *source) { s.ubuntuImages(v, "amd64") }, func(s *source) { s.ubuntuImages(v, "arm64") })
+			return
 		}
 	}
-	archDir := "https://geo.mirror.pkgbuild.com/iso/latest/"
-	sums, e := fetchText(ctx, archDir+"sha256sums.txt")
+	s.warn("Ubuntu: LTS introuvable")
+}
+
+func (s *source) ubuntuImages(v, a string) {
+	dir := "https://releases.ubuntu.com/" + v + "/"
+	if a == "arm64" {
+		dir = "https://cdimage.ubuntu.com/releases/" + v + "/release/"
+	}
+	sums, e := fetchText(s.ctx, dir+"SHA256SUMS")
 	if e != nil {
-		errs = append(errs, "Arch: "+e.Error())
+		s.warn("Ubuntu " + a + ": " + e.Error())
+		return
+	}
+	suffix := "-live-server-" + a + ".iso"
+	if version := latestPoint(sums, "ubuntu-", suffix); version != "" {
+		name := "ubuntu-" + version + suffix
+		s.add(Release{ID: releaseID("ubuntu", version, a), Name: "Ubuntu Server", OS: "ubuntu", Arch: a, Version: version, URL: dir + name, SHA256: checksumFor(sums, name)})
+	} else {
+		s.warn("Ubuntu " + a + ": ISO introuvable")
+	}
+	// The Pi image is listed next to the arm64 ISO.
+	suffix = "-preinstalled-server-arm64+raspi.img.xz"
+	if version := latestPoint(sums, "ubuntu-", suffix); a == "arm64" && version != "" {
+		name := "ubuntu-" + version + suffix
+		s.add(Release{ID: releaseID("ubuntu-pi", version, a), Name: "Ubuntu Server pour Pi", OS: "ubuntu-pi", Arch: a, Version: version, URL: dir + name, SHA256: checksumFor(sums, name), Format: "raw-xz"})
+	}
+}
+
+func (s *source) archLinux() {
+	archDir := "https://geo.mirror.pkgbuild.com/iso/latest/"
+	sums, e := fetchText(s.ctx, archDir+"sha256sums.txt")
+	if e != nil {
+		s.warn("Arch: " + e.Error())
 	} else {
 		n := regexp.MustCompile(`archlinux-[0-9.]+-x86_64\.iso`).FindString(sums)
 		if n != "" {
-			add(Release{ID: releaseID("arch", strings.TrimSuffix(strings.TrimPrefix(n, "archlinux-"), "-x86_64.iso"), "amd64"), Name: "Arch Linux", OS: "arch", Arch: "amd64", Version: strings.TrimSuffix(strings.TrimPrefix(n, "archlinux-"), "-x86_64.iso"), URL: archDir + n, SHA256: checksumFor(sums, n)})
+			s.add(Release{ID: releaseID("arch", strings.TrimSuffix(strings.TrimPrefix(n, "archlinux-"), "-x86_64.iso"), "amd64"), Name: "Arch Linux", OS: "arch", Arch: "amd64", Version: strings.TrimSuffix(strings.TrimPrefix(n, "archlinux-"), "-x86_64.iso"), URL: archDir + n, SHA256: checksumFor(sums, n)})
 		} else {
-			errs = append(errs, "Arch: ISO introuvable")
+			s.warn("Arch: ISO introuvable")
 		}
 	}
-	rocky, e := fetchText(ctx, "https://download.rockylinux.org/pub/rocky/")
+}
+
+func (s *source) rocky() {
+	rocky, e := fetchText(s.ctx, "https://download.rockylinux.org/pub/rocky/")
 	if e != nil {
-		errs = append(errs, "Rocky: "+e.Error())
+		s.warn("Rocky: " + e.Error())
 	} else {
 		majors := regexp.MustCompile(`href="([0-9]+)/"`).FindAllStringSubmatch(rocky, -1)
 		sort.Slice(majors, func(i, j int) bool {
@@ -174,30 +252,35 @@ func latestCatalog(ctx context.Context) ([]Release, []string) {
 		})
 		if len(majors) > 0 {
 			v := majors[0][1]
-			for _, pair := range [][2]string{{"amd64", "x86_64"}, {"arm64", "aarch64"}} {
-				dir := "https://download.rockylinux.org/pub/rocky/" + v + "/isos/" + pair[1] + "/"
-				page, e := fetchText(ctx, dir)
-				if e != nil {
-					errs = append(errs, "Rocky "+pair[0]+": "+e.Error())
-					continue
-				}
-				n := regexp.MustCompile(`Rocky-` + v + `-latest-` + pair[1] + `-boot\.iso`).FindString(page)
-				if n == "" {
-					errs = append(errs, "Rocky "+pair[0]+": ISO introuvable")
-					continue
-				}
-				sum, e := fetchText(ctx, dir+n+".CHECKSUM")
-				if e != nil {
-					errs = append(errs, "Rocky: "+e.Error())
-					continue
-				}
-				add(Release{ID: releaseID("rocky", v, pair[0]), Name: "Rocky Linux", OS: "rocky", Arch: pair[0], Version: v, URL: dir + n, SHA256: checksumFor(sum, n), Repo: "https://download.rockylinux.org/pub/rocky/" + v + "/BaseOS/" + pair[1] + "/os/"})
-			}
+			s.gather(func(s *source) { s.rockyISO(v, "amd64", "x86_64") }, func(s *source) { s.rockyISO(v, "arm64", "aarch64") })
 		}
 	}
-	prox, e := fetchText(ctx, "https://enterprise.proxmox.com/iso/")
+}
+
+func (s *source) rockyISO(v, arch, machine string) {
+	dir := "https://download.rockylinux.org/pub/rocky/" + v + "/isos/" + machine + "/"
+	page, e := fetchText(s.ctx, dir)
 	if e != nil {
-		errs = append(errs, "Proxmox: "+e.Error())
+		s.warn("Rocky " + arch + ": " + e.Error())
+		return
+	}
+	n := regexp.MustCompile(`Rocky-` + v + `-latest-` + machine + `-boot\.iso`).FindString(page)
+	if n == "" {
+		s.warn("Rocky " + arch + ": ISO introuvable")
+		return
+	}
+	sum, e := fetchText(s.ctx, dir+n+".CHECKSUM")
+	if e != nil {
+		s.warn("Rocky: " + e.Error())
+		return
+	}
+	s.add(Release{ID: releaseID("rocky", v, arch), Name: "Rocky Linux", OS: "rocky", Arch: arch, Version: v, URL: dir + n, SHA256: checksumFor(sum, n), Repo: "https://download.rockylinux.org/pub/rocky/" + v + "/BaseOS/" + machine + "/os/"})
+}
+
+func (s *source) proxmox() {
+	prox, e := fetchText(s.ctx, "https://enterprise.proxmox.com/iso/")
+	if e != nil {
+		s.warn("Proxmox: " + e.Error())
 	} else {
 		re := regexp.MustCompile(`(?s)<span class="filename">([^<]+\.iso)</span>.*?<span class="hash"[^>]*>SHA256: ([a-fA-F0-9]{64})</span>`)
 		seen := map[string]bool{}
@@ -223,51 +306,39 @@ func latestCatalog(ctx context.Context) ([]Release, []string) {
 				continue
 			}
 			seen[id] = true
-			add(Release{ID: releaseID(product, strings.TrimSuffix(strings.SplitN(n, "_", 2)[1], ".iso"), a), Name: label, OS: product, Arch: a, Version: strings.TrimSuffix(strings.SplitN(n, "_", 2)[1], ".iso"), URL: "https://enterprise.proxmox.com/iso/" + n, SHA256: strings.ToLower(m[2])})
+			s.add(Release{ID: releaseID(product, strings.TrimSuffix(strings.SplitN(n, "_", 2)[1], ".iso"), a), Name: label, OS: product, Arch: a, Version: strings.TrimSuffix(strings.SplitN(n, "_", 2)[1], ".iso"), URL: "https://enterprise.proxmox.com/iso/" + n, SHA256: strings.ToLower(m[2])})
 		}
 	}
+}
 
+func (s *source) raspios() {
 	// Raspberry Pi OS publishes compressed disk images rather than ISOs.
-	piIndex, e := fetchText(ctx, "https://downloads.raspberrypi.com/raspios_lite_arm64/images/")
+	piIndex, e := fetchText(s.ctx, "https://downloads.raspberrypi.com/raspios_lite_arm64/images/")
 	if e != nil {
-		errs = append(errs, "Raspberry Pi OS: "+e.Error())
+		s.warn("Raspberry Pi OS: " + e.Error())
 	} else {
 		dirs := regexp.MustCompile(`href="(raspios_lite_arm64-[0-9]{4}-[0-9]{2}-[0-9]{2})/"`).FindAllStringSubmatch(piIndex, -1)
 		sort.Slice(dirs, func(i, j int) bool { return dirs[i][1] > dirs[j][1] })
 		if len(dirs) > 0 {
 			dir := "https://downloads.raspberrypi.com/raspios_lite_arm64/images/" + dirs[0][1] + "/"
-			page, e := fetchText(ctx, dir)
+			page, e := fetchText(s.ctx, dir)
 			if e == nil {
 				name := regexp.MustCompile(`[0-9]{4}-[0-9]{2}-[0-9]{2}-raspios-[a-z]+-arm64-lite\.img\.xz`).FindString(page)
 				if name != "" {
-					sum, e := fetchText(ctx, dir+name+".sha256")
+					sum, e := fetchText(s.ctx, dir+name+".sha256")
 					if e == nil {
 						hash := regexp.MustCompile(`(?i)[a-f0-9]{64}`).FindString(sum)
 						version := name[:10]
-						add(Release{ID: releaseID("raspios", version, "arm64"), Name: "Raspberry Pi OS Lite", OS: "raspios", Arch: "arm64", Version: version, URL: dir + name, SHA256: strings.ToLower(hash), Format: "raw-xz"})
+						s.add(Release{ID: releaseID("raspios", version, "arm64"), Name: "Raspberry Pi OS Lite", OS: "raspios", Arch: "arm64", Version: version, URL: dir + name, SHA256: strings.ToLower(hash), Format: "raw-xz"})
 					} else {
-						errs = append(errs, "Raspberry Pi OS: "+e.Error())
+						s.warn("Raspberry Pi OS: " + e.Error())
 					}
 				}
 			} else {
-				errs = append(errs, "Raspberry Pi OS: "+e.Error())
+				s.warn("Raspberry Pi OS: " + e.Error())
 			}
 		}
 	}
-	if len(versionsForPi(index)) > 0 {
-		v := versionsForPi(index)[0]
-		dir := "https://cdimage.ubuntu.com/releases/" + v + "/release/"
-		sums, e := fetchText(ctx, dir+"SHA256SUMS")
-		if e == nil {
-			name := regexp.MustCompile(`ubuntu-[0-9.]+-preinstalled-server-arm64\+raspi\.img\.xz`).FindString(sums)
-			if name != "" {
-				version := strings.TrimSuffix(strings.TrimPrefix(name, "ubuntu-"), "-preinstalled-server-arm64+raspi.img.xz")
-				add(Release{ID: releaseID("ubuntu-pi", version, "arm64"), Name: "Ubuntu Server pour Pi", OS: "ubuntu-pi", Arch: "arm64", Version: version, URL: dir + name, SHA256: checksumFor(sums, name), Format: "raw-xz"})
-			}
-		}
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Name+out[i].Arch < out[j].Name+out[j].Arch })
-	return out, errs
 }
 
 func download(ctx context.Context, url, dest, expected string, progress func(int64)) error {

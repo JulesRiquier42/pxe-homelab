@@ -7,7 +7,7 @@ The server reads publisher indexes and SHA-256 lists over HTTPS. These requests 
 | Family | Official sources |
 | --- | --- |
 | Debian | [CD images](https://cdimage.debian.org/debian-cd/current/) and [Debian Installer netboot files](https://deb.debian.org/debian/dists/stable/main/) |
-| Ubuntu Server and Ubuntu Server for Pi | [Ubuntu Releases](https://releases.ubuntu.com/) and [Ubuntu CD Image](https://cdimage.ubuntu.com/releases/) |
+| Ubuntu Server and Ubuntu Server for Pi | [Ubuntu Releases](https://releases.ubuntu.com/) and [Ubuntu CD Image](https://cdimage.ubuntu.com/releases/), latest LTS point release |
 | Arch Linux | [Latest ISO directory](https://geo.mirror.pkgbuild.com/iso/latest/) |
 | Rocky Linux | [Distribution and repository index](https://download.rockylinux.org/pub/rocky/) |
 | Proxmox VE and Proxmox Backup Server | [Proxmox ISO index](https://enterprise.proxmox.com/iso/) |
