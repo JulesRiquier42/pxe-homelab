@@ -48,6 +48,43 @@ class PiCatalogTests(unittest.TestCase):
             with patch("builtins.input", return_value=""):
                 self.assertIsNone(client["choose_disk"]())
 
+    def install(self, **overrides):
+        stages = []
+        recipe = {"disk": "/dev/mmcblk0"}
+        replies = {"/pi/open": {"kind": "job", "id": "job"}, "/pi/job/job": {"status": "ready"},
+                   "/pi/recipe/job": recipe}
+        fakes = dict(request=lambda path, data=None: replies[path], write_image=lambda *args: None,
+                     configure=lambda *args: None, disks=lambda: [("/dev/mmcblk0", "16G", False)],
+                     report=lambda job, stage: stages.append(stage))
+        fakes.update(overrides)
+        answers = ["1", "CODE", "ERASE /dev/mmcblk0"]
+        with patch.dict(client["main"].__globals__, fakes), patch("os.sync", create=True), \
+                patch("builtins.input", side_effect=answers), redirect_stdout(io.StringIO()):
+            try:
+                client["main"]()
+            except BaseException as error:
+                return stages, error
+        return stages, None
+
+    def test_installation_reports_its_outcome(self):
+        self.assertEqual(self.install(), (["start", "finish"], None))
+        for error in (RuntimeError("SHA-256 mismatch"), KeyboardInterrupt()):
+            def fail(*args):
+                raise error
+            self.assertEqual(self.install(write_image=fail), (["start", "failed"], error))
+            self.assertEqual(self.install(configure=fail), (["start", "failed"], error))
+
+    def test_unreachable_server_keeps_the_original_error(self):
+        error = RuntimeError("disk error")
+
+        def fail(*args):
+            raise error
+
+        def report(job, stage):
+            if stage == "failed":
+                raise OSError("unreachable")
+        self.assertIs(self.install(write_image=fail, report=report)[1], error)
+
     def reload(self, path, data):
         self.assertEqual((path, data), ("/pi/open", {"code": "CODE"}))
         return {"releases": [LOCAL]}

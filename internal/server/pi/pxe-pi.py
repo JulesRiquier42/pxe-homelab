@@ -265,9 +265,17 @@ def main():
     if prompt(text("Confirmer l’effacement en saisissant ERASE ", "Confirm by typing ERASE ") + disk) != "ERASE " + disk:
         raise ValueError(text("Installation annulée", "Installation cancelled"))
     report(job, "start")
-    write_image(disk, recipe)
-    configure(disk, recipe)
-    os.sync()
+    try:
+        write_image(disk, recipe)
+        configure(disk, recipe)
+        os.sync()
+    except BaseException:
+        # Also covers Ctrl+C. Keep the original error if the server is unreachable.
+        try:
+            report(job, "failed")
+        except OSError:
+            pass
+        raise
     report(job, "finish")
     print(text("Installation terminée. Éteindre et démarrer depuis le disque installé.", "Installation complete. Power off and boot from the installed disk."))
 
