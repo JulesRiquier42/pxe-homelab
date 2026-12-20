@@ -22,6 +22,8 @@ Catalog refresh and image transfer are separate operations. On startup, every si
 | `POST /api/jobs` | Prepare a job from local media. A missing file fails the request. |
 | `POST /boot/submit`, `POST /pi/plan`, `POST /client/{platform}/plan` | Validate a client code and plan. A remote image requires an explicit `download_sha256` matching that release. A missing or mismatched approval cannot authorize a download. |
 
+On a graphical setup-code request, `browse: true` includes cross-platform metadata for inspection. With `extended: true`, the server also requests a bounded set of publisher indexes and checksums, then rechecks the code. Concurrent lookups share a single refresh. The in-memory extended catalog is independent of `catalog.json`. Downloaded images join the regular cache. Search text stays on the client. The plan endpoint always enforces the requesting platform and never accepts an arbitrary image URL.
+
 The checksum binds the choice to the selected image. The one-time code authorizes the client. A holder of a client code can request a supported image and start a deployment, so share codes only with trusted operators.
 
 Approved transfers use a temporary `.part` file. The server verifies the SHA-256 digest before renaming it. It prepares the boot assets and marks the image ready. Concurrent preparations of the same ID share the work. A failed transfer stops the job. The operator must explicitly request a retry. The server never upgrades a cached image on a schedule.

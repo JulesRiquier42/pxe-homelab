@@ -79,7 +79,7 @@ def configure(disk, recipe):
         time.sleep(1)
     subprocess.run(["mount", partition(disk, 1), boot], check=True)
     try:
-        if recipe["os"] == "raspios":
+        if recipe["os"] in ("raspios", "raspios-desktop"):
             with open(boot + "/userconf.txt", "w", encoding="utf-8") as f:
                 f.write(recipe["user"] + ":" + recipe["hash"] + "\n")
             open(boot + "/ssh", "a").close()

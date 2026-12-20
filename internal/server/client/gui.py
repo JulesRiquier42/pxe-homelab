@@ -12,6 +12,7 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk, GdkPixbuf, GLib, Gtk
 import runtime
+import catalog
 
 HERE = Path(__file__).parent
 
@@ -56,6 +57,7 @@ class Console:
         self.prefix = "/client/" + platform + "/"
         self.api.LANGUAGE = language
         self.t = api.text
+        self.icons = {}
         self.layout = "us"
         self.busy = False
         self.pulsing = False
@@ -79,8 +81,9 @@ class Console:
         self.win.add(root)
         row = add(root, styled(box(False, 18), "header"))
         add(row, label("◈  PXE  HOMELAB", "brand"))
-        add(row, label({"amd64": "UEFI   /   x86_64", "arm64": "UEFI   /   ARM64",
-                        "pi5": "Raspberry Pi 5   /   ARM64"}[platform], "eyebrow"), True)
+        self.machine = {"amd64": "UEFI   /   x86_64", "arm64": "UEFI   /   ARM64",
+                        "pi5": "Raspberry Pi 5   /   ARM64"}[platform]
+        self.device_label = add(row, label(self.machine, "eyebrow"), True)
         self.keyboard = add(row, button("F3   US", self.toggle_keyboard))
         self.language = add(row, button("", self.toggle_language))
         self.rail = add(root, styled(box(False, 22), "rail"))
@@ -132,8 +135,20 @@ class Console:
         if event.keyval == Gdk.KEY_F2:
             self.toggle_language()
             return True
+        if self.active == 1:
+            focus = self.win.get_focus()
+            if event.keyval in (Gdk.KEY_slash, Gdk.KEY_KP_Divide) and focus != self.search:
+                self.search.grab_focus()
+                self.search.select_region(0, -1)
+                return True
+            if focus == self.search and event.keyval in (Gdk.KEY_Down, Gdk.KEY_Return, Gdk.KEY_KP_Enter):
+                self.first_result()
+                return True
+            if event.keyval == Gdk.KEY_F6:
+                self.discover()
+                return True
         if event.keyval == Gdk.KEY_Escape and self.active in (1, 2):
-            (self.login if self.active == 1 else self.catalog)()
+            (self.back if self.active == 1 else self.catalog)()
             return True
         if event.keyval == Gdk.KEY_F5 and self.active == 1:
             self.open()
@@ -154,6 +169,10 @@ class Console:
         self.pulsing = False
         self.language.set_sensitive(stage in (0, 1) and not self.busy)
         self.language.set_label(t("F2   English", "F2   Français"))
+        info = self.machine
+        if stage and self.cols == 3:
+            info += "     ·     " + t("Disques", "Disks") + f"  {len(self.disks)}     ·     " + t("Interfaces", "NICs") + f"  {len(self.nics)}"
+        self.device_label.set_text(info)
         self.log_title.set_text(t("●  JOURNAL EN DIRECT", "●  LIVE LOG"))
         self.hint.set_text(t("Tab  Naviguer     Entrée  Valider", "Tab  Navigate     Enter  Select"))
         for parent in (self.rail, self.body):
@@ -215,6 +234,11 @@ class Console:
                   t("Saisis le code temporaire de la console web. Vérifie le clavier avec F3.",
                     "Enter a temporary code from the web console. Check the keyboard layout with F3."))
         self.job = self.code = None
+        self.releases = []
+        self.extended = False
+        self.query, self.architecture, self.availability = "", "compatible", "all"
+        self.version_group = None
+        self.buffer.set_text("")
         row = add(self.body, box())
         self.entry = add(row, Gtk.Entry(visibility=False, max_length=32, width_chars=21))
         self.entry.set_placeholder_text(t("Code à usage unique", "One-time code"))
@@ -223,7 +247,8 @@ class Console:
         self.log(t("Système en RAM prêt", "RAM environment ready") + "   ·   " + self.api.BASE)
         self.show(self.entry)
 
-    def open(self):
+    def open(self, extended=False):
+        extended = extended or self.extended
         if self.active == 0:
             self.code = self.entry.get_text().strip()
         if not self.code:
@@ -232,7 +257,8 @@ class Console:
 
         def load():
             devices = runtime.inventory()
-            return devices, self.api.request(self.prefix + "open", {"code": self.code})
+            return devices, self.api.request(self.prefix + "open",
+                                             {"code": self.code, "browse": True, "extended": extended})
 
         def loaded(result):
             (self.disks, self.nics), response = result
@@ -243,7 +269,13 @@ class Console:
             if response["kind"] == "job":
                 self.wait(response)
             else:
+                self.extended = extended
                 self.releases = response["releases"]
+                if response.get("warnings"):
+                    self.log(self.t("Sources indisponibles  ·  ", "Unavailable sources  ·  ") +
+                             ", ".join(response["warnings"]))
+                self.log(self.t("Catalogue étendu chargé" if extended else "Catalogue chargé",
+                                "Extended catalog loaded" if extended else "Catalog loaded"))
                 self.catalog()
         self.work(load, loaded)
 
@@ -255,40 +287,158 @@ class Console:
     def catalog(self):
         t = self.t
         self.page(1, t("Choisir un système", "Choose an operating system"),
-                  t("Flèches pour parcourir les images. Aucun téléchargement sans ton accord.",
-                    "Use the arrow keys to browse. Downloads require your approval."))
-        row = add(self.body, box())
-        add(row, label(t("Disques disponibles", "Available disks") + f"   {len(self.disks)}     /     " +
-                       t("Interfaces réseau", "Network interfaces") + f"   {len(self.nics)}", "muted"), True)
+                  t("Cherche par nom ou version. F6 consulte les sources officielles sans télécharger les images.",
+                    "Search by name or version. F6 checks official sources without downloading images."))
+        bar = add(self.body, box(False, 10))
+        self.search = add(bar, Gtk.Entry(text=self.query, max_length=100, width_chars=14), True)
+        self.search.set_placeholder_text(t("/   Rechercher un OS ou une version", "/   Search OS or version"))
+        self.search.get_accessible().set_name(t("Rechercher un OS", "Search for an OS"))
+        self.search.connect("changed", self.filter_changed)
+        self.search.connect("activate", lambda *_: self.first_result())
+        if self.cols == 1:
+            bar = add(self.body, box(False, 8))
+
+        def selector(choices, selected, title):
+            field = add(bar, Gtk.ComboBoxText())
+            for key, name in choices:
+                field.append(key, name)
+            field.set_active_id(selected)
+            field.get_accessible().set_name(title)
+            field.connect("changed", self.filter_changed)
+            return field
+
+        self.arch_filter = selector([
+            ("compatible", t("Cette machine", "This machine")),
+            ("all", t("Toutes les architectures", "All architectures")),
+            ("amd64", "x86_64  ·  amd64"), ("arm64", "ARM64  ·  aarch64")],
+            self.architecture, "Architecture")
+        self.cache_filter = selector([
+            ("all", t("Toutes les images", "All images")), ("local", t("En cache", "Cached")),
+            ("remote", t("Hors cache", "Not cached"))], self.availability, t("Disponibilité", "Availability"))
+        if self.cols == 3:
+            add(bar, button(t("F6   Catalogue étendu", "F6   Extended catalog"), self.discover, "accent"))
+        row = add(self.body, box(False, 10))
+        self.counter = add(row, label("", "muted"), True)
+        if self.cols < 3:
+            add(row, button(t("F6   Étendre", "F6   Discover"), self.discover, "accent"))
         add(row, button(t("F5   Actualiser", "F5   Refresh"), self.open))
-        add(row, button(t("Échap   Quitter", "Esc   Sign out"), self.login))
-        grid = add(self.body, Gtk.Grid(column_spacing=14, row_spacing=14, column_homogeneous=True))
+        add(row, button(t("Échap   Retour", "Esc   Back"), self.back))
+        self.results = add(self.body, box(True, 10))
+        self.draw_results()
+        self.show(self.cards[0] if self.cards else self.search)
+
+    def back(self):
+        if self.version_group:
+            self.version_group = None
+            self.draw_results()
+            self.first_result()
+        elif self.query:
+            self.search.set_text("")
+            self.search.grab_focus()
+        elif self.architecture != "compatible" or self.availability != "all":
+            self.arch_filter.set_active_id("compatible")
+            self.cache_filter.set_active_id("all")
+            self.first_result()
+        else:
+            self.login()
+
+    def first_result(self):
+        if self.cards:
+            self.cards[0].grab_focus()
+        else:
+            self.search.grab_focus()
+
+    def filter_changed(self, *_):
+        self.query = self.search.get_text()
+        self.architecture = self.arch_filter.get_active_id()
+        self.availability = self.cache_filter.get_active_id()
+        self.version_group = None
+        self.draw_results()
+
+    def discover(self):
+        self.log(self.t("Consultation des index officiels…", "Checking official indexes…"))
+        self.open(extended=True)
+
+    def draw_results(self):
+        t = self.t
+        for child in self.results.get_children():
+            child.destroy()
+        matches = catalog.groups(self.releases, self.platform, self.query, self.architecture, self.availability)
+        if self.version_group not in matches:
+            self.version_group = None
+        count = sum(map(len, matches.values()))
+        mode = t("Étendu", "Extended") if self.extended else "Standard"
+        if self.version_group:
+            current = matches[self.version_group]
+            self.counter.set_text(f"{self.name(current[0])}    /    {len(current)} versions")
+        else:
+            plural = "image" if count == 1 else "images"
+            self.counter.set_text(f"{mode}    /    {len(matches)} OS    ·    {count} {plural}")
         self.cards = []
-        for i, rel in enumerate(self.releases):
+        if not matches:
+            message = t("Aucun résultat. Essaie F6 ou modifie les filtres.",
+                        "No results. Try F6 or change your filters.")
+            if self.extended:
+                message = t("Aucun résultat dans les sources prises en charge. Modifie la recherche ou les filtres.",
+                            "No matching image in supported sources. Change the search or filters.")
+            add(self.results, label(message, "warning"))
+        if self.version_group:
+            releases = matches[self.version_group]
+            add(self.results, button(t("←   Tous les résultats", "←   All results"), self.back))
+            entries = [[r] for r in releases]
+        else:
+            entries = list(matches.values())
+        grid = add(self.results, Gtk.Grid(column_spacing=14, row_spacing=12, column_homogeneous=True))
+        for i, releases in enumerate(entries):
+            rel = releases[0]
             card = styled(Gtk.Button(), "card")
-            col = box(True, 9)
+            col = box(True, 5)
             card.add(col)
             row = add(col, box())
-            icon = {"ubuntu-pi": "ubuntu", "pve": "proxmox", "pbs": "proxmox"}.get(rel["os"], rel["os"])
-            if icon in ("debian", "ubuntu", "proxmox", "arch", "raspios", "rocky"):
-                pix = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(HERE / "logos" / (icon + ".png")), 40, 40, True)
-                add(row, Gtk.Image.new_from_pixbuf(pix))
+            icon = {"ubuntu-pi": "ubuntu", "ubuntu-desktop": "ubuntu", "raspios-desktop": "raspios",
+                    "pve": "proxmox", "pbs": "proxmox"}.get(rel["os"], rel["os"])
+            if icon in ("debian", "ubuntu", "proxmox", "arch", "raspios", "rocky", "centos"):
+                if icon not in self.icons:
+                    self.icons[icon] = GdkPixbuf.Pixbuf.new_from_file_at_scale(
+                        str(HERE / "logos" / (icon + ".png")), 36, 36, True)
+                add(row, Gtk.Image.new_from_pixbuf(self.icons[icon]))
             add(row, label("", "muted"), True)
-            state = t("En cache", "Cached") if rel["local"] else t("À télécharger", "Download")
-            if rel.get("busy") and not rel["local"]:
-                state = t("En préparation", "Preparing")
-            add(row, label(state, "local" if rel["local"] else "remote"))
+            local = sum(r["local"] for r in releases)
+            if len(releases) > 1:
+                state = t(f"{local} en cache", f"{local} cached") if local else t("À télécharger", "Download")
+                detail = f"{len(releases)} versions   →"
+            else:
+                state = t("En cache", "Cached") if local else t("À télécharger", "Download")
+                if rel.get("busy") and not local:
+                    state = t("En préparation", "Preparing")
+                detail = rel["version"]
+            add(row, label(state, "local" if local else "remote"))
             add(col, label(self.name(rel), "name"))
-            add(col, label(rel["version"] + "    /    " + rel["arch"], "muted"))
+            add(col, label(rel["arch"] + "   /   " + detail, "muted"))
+            if not catalog.compatible(rel, self.platform):
+                add(col, label(t("Incompatible avec cette machine", "Incompatible with this machine"), "warning"))
+                if len(releases) == 1:
+                    styled(card, "incompatible")
             grid.attach(card, i % self.cols, i // self.cols, 1, 1)
-            card.connect("clicked", lambda _, r=rel: self.configure(r))
+            card.connect("clicked", lambda _, group=releases: self.choose(group))
             self.cards.append(card)
-        if not self.cards:
-            add(self.body, label(t("Aucune image compatible. Réessaie avec F5.",
-                                   "No compatible images. Press F5 to retry."), "warning"))
-        self.show(self.cards[0] if self.cards else None)
+        self.results.show_all()
+        self.scroll.get_vadjustment().set_value(0)
+
+    def choose(self, releases):
+        rel = releases[0]
+        if len(releases) > 1:
+            self.version_group = (rel["os"], rel["arch"])
+            self.draw_results()
+            self.first_result()
+        elif catalog.compatible(rel, self.platform):
+            self.configure(rel)
+        else:
+            self.log(self.t("Installation bloquée pour cette machine.", "Installation blocked on this machine."))
 
     def configure(self, rel):
+        if not catalog.compatible(rel, self.platform):
+            return
         t = self.t
         if not self.disks or not self.nics or (rel.get("busy") and not rel["local"]):
             self.log(t("Disque, réseau ou image indisponible. Actualise avec F5.",

@@ -364,7 +364,7 @@ func (a *App) seed(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	if j.Image.OS == "ubuntu" && len(parts) == 2 && r.Method == "GET" {
+	if (j.Image.OS == "ubuntu" || j.Image.OS == "ubuntu-desktop") && len(parts) == 2 && r.Method == "GET" {
 		switch parts[1] {
 		case "user-data":
 			script(w, seedFor(j.Plan, j.Image.OS, a.cfg.BaseURL, j.ID))
@@ -426,7 +426,7 @@ func (a *App) jobMedia(w http.ResponseWriter, r *http.Request) {
 func (a *App) agent(w http.ResponseWriter, r *http.Request) {
 	id := strings.TrimPrefix(r.URL.Path, "/agent/")
 	j, ok := a.getJob(id)
-	if !ok || !contains([]string{"debian", "ubuntu"}, j.Image.OS) {
+	if !ok || !contains([]string{"debian", "ubuntu", "ubuntu-desktop"}, j.Image.OS) {
 		http.NotFound(w, r)
 		return
 	}

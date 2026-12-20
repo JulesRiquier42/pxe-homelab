@@ -21,7 +21,7 @@ const $$ = selector => [...document.querySelectorAll(selector)];
 const esc = value => String(value ?? '').replace(/[&<>"']/g, ch =>
   ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[ch]));
 const app = $('#app'), login = $('#login'), content = $('#content'), dialog = $('#modal');
-const marks = {debian:'D', ubuntu:'U', arch:'A', rocky:'R', pve:'P', pbs:'B', raspios:'R', 'ubuntu-pi':'U'};
+const marks = {centos:'C', 'ubuntu-desktop':'U', 'raspios-desktop':'R', debian:'D', ubuntu:'U', arch:'A', rocky:'R', pve:'P', pbs:'B', raspios:'R', 'ubuntu-pi':'U'};
 const pages = $$('#nav button').map(b => b.dataset.page);
 const currentPage = () => pages.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'overview';
 let page = currentPage(), state = {releases:[],jobs:[],events:[]};

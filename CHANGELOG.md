@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Search by name and version in the graphical PXE client. Filter by architecture and cache status, then choose a specific release with the keyboard.
+- Add opt-in publisher discovery with F6, including CentOS Stream, Ubuntu Desktop and Raspberry Pi OS Desktop. Preserve explicit per-image download approval and platform checks.
+
 - Add an optional full-screen Alpine GTK client for UEFI and Pi 5. Include branded OS cards, keyboard controls, disk and network detection, transfer progress, a live log and a final disk-specific confirmation.
 - Reuse UEFI installer parameters for kexec and provide a single-use iPXE recovery code. Read plain-text Pi installation acknowledgements correctly.
 

@@ -56,7 +56,7 @@ func validatePlan(p *Plan, osName string) error {
 		return fmt.Errorf("adresse MAC invalide")
 	}
 	if p.CIDR != "" {
-		if osName == "ubuntu" && p.MAC == "" {
+		if (osName == "ubuntu" || osName == "ubuntu-desktop") && p.MAC == "" {
 			return fmt.Errorf("MAC réseau requis pour Ubuntu avec IP statique")
 		}
 		ip, n, e := net.ParseCIDR(p.CIDR)
@@ -134,7 +134,7 @@ d-i preseed/early_command string wget -q -O /dev/null '%s/report/%s/start' || tr
 d-i preseed/late_command string wget -q -O /dev/null '%s/report/%s/finish' || true
 d-i finish-install/reboot_in_progress note
 `, p.Host, p.Domain, netcfg, p.User, p.User, p.Hash, p.Disk, p.Disk, base, token, base, token, base, token)
-	case "ubuntu":
+	case "ubuntu", "ubuntu-desktop":
 		netcfg := any(nil)
 		if p.CIDR != "" {
 			match := map[string]any{"name": "en*"}
@@ -149,7 +149,7 @@ d-i finish-install/reboot_in_progress note
 		}
 		b, _ := json.Marshal(map[string]any{"autoinstall": cfg})
 		return "#cloud-config\n" + string(b) + "\n"
-	case "rocky":
+	case "rocky", "centos":
 		ipcfg := "--bootproto=dhcp --activate"
 		if p.CIDR != "" {
 			ip, n, _ := net.ParseCIDR(p.CIDR)
@@ -268,10 +268,14 @@ func installer(p Plan, r Release, base, token string) bootSpec {
 			args = fmt.Sprintf(" netcfg/disable_autoconfig=true netcfg/get_ipaddress=%s netcfg/get_netmask=%s netcfg/get_gateway=%s netcfg/get_nameservers=%s netcfg/confirm_static=true", ip, maskFor(p.CIDR), p.Gateway, p.DNS)
 		}
 		return bootSpec{"Debian", prefix + "/boot/linux", "auto=true priority=critical url=" + seed + " debian-installer/locale=fr_FR.UTF-8" + args, prefix + "/boot/initrd.gz", ""}
-	case "ubuntu":
+	case "ubuntu", "ubuntu-desktop":
 		return bootSpec{"Ubuntu", prefix + "/boot/vmlinuz", "ip=dhcp url=" + prefix + "/image.iso autoinstall ds=nocloud-net;s=" + seed + "/ ---", prefix + "/boot/initrd", ""}
-	case "rocky":
-		return bootSpec{"Rocky", prefix + "/boot/vmlinuz", "ip=dhcp inst.repo=" + r.Repo + " inst.ks=" + seed, prefix + "/boot/initrd.img", ""}
+	case "rocky", "centos":
+		name := "Rocky"
+		if r.OS == "centos" {
+			name = "CentOS Stream"
+		}
+		return bootSpec{name, prefix + "/boot/vmlinuz", "ip=dhcp inst.repo=" + r.Repo + " inst.ks=" + seed, prefix + "/boot/initrd.img", ""}
 	case "arch":
 		return bootSpec{"Arch", prefix + "/tree/arch/boot/x86_64/vmlinuz-linux", "ip=dhcp archisobasedir=arch archiso_http_srv=" + prefix + "/tree/ script=" + seed, prefix + "/tree/arch/boot/x86_64/initramfs-linux.img", ""}
 	case "pve", "pbs":
@@ -339,7 +343,7 @@ func prepareMedia(ctx context.Context, dir string, r Release) error {
 		return fmt.Errorf("fichier de démarrage absent de l’ISO : %s", strings.Join(candidates, ", "))
 	}
 	switch r.OS {
-	case "ubuntu":
+	case "ubuntu", "ubuntu-desktop":
 		if e = extract([]string{"casper/vmlinuz", "casper/vmlinuz.efi"}, "vmlinuz"); e != nil {
 			return e
 		}
@@ -349,7 +353,7 @@ func prepareMedia(ctx context.Context, dir string, r Release) error {
 			return e
 		}
 		return extract([]string{"install.amd/initrd.gz", "install.a64/initrd.gz", "install.arm/initrd.gz"}, "initrd.gz")
-	case "rocky":
+	case "rocky", "centos":
 		if e = extract([]string{"images/pxeboot/vmlinuz"}, "vmlinuz"); e != nil {
 			return e
 		}

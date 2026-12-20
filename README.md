@@ -10,7 +10,7 @@ PXE Homelab serves Linux and Proxmox installers over IPv4 from an Arch Linux hos
 
 | Where you choose the OS | How it works |
 | --- | --- |
-| On the [graphical client](docs/graphical-client.md) | Boot a temporary Alpine desktop with **G** on UEFI or automatically on an enabled Pi 5. Browse cards, review detected hardware and follow transfers in the local log. |
+| On the [graphical client](docs/graphical-client.md) | Boot a temporary Alpine desktop with **G** on UEFI or automatically on an enabled Pi 5. Press `/` to search, then `F6` for more OS families and versions. Filter by architecture or cache status. |
 | At a UEFI client | Generate a **Client code** in the console. Boot over IPv4, enter the code and browse compatible cached and remote images. Approve a download only if needed. |
 | At a Raspberry Pi 5 | Use the same type of client code in the [native Pi console](docs/raspberry-pi.md). Choose a compatible compressed disk image. |
 | In the browser | Download a specific release or import a supported ISO. Select a local image, configure the target and enter the resulting installation code at the client. |
@@ -36,7 +36,7 @@ Typing in a field or working in a dialog suspends global shortcuts. Closing a di
 
 ### At the boot client
 
-- **Graphical mode** uses F2 for language at sign-in or in the catalog, F3 for keyboard layout, F5 to refresh, arrows to browse, Tab to move and Space or Enter to activate controls. [Setup and recovery](docs/graphical-client.md).
+- **Graphical mode** uses F2 for language at sign-in or in the catalog, F3 for keyboard layout, `/` to search, F5 to refresh, F6 to extend the catalog, arrows to browse, Tab to move and Space or Enter to activate controls. [Setup and recovery](docs/graphical-client.md).
 
 - **iPXE** starts in English. Use `L` on the main menu to switch languages and `I` to enter a code. Navigate with the arrows and Enter, use `1` through `9` for the first nine choices, and press `R` to reload the catalog. Escape returns from the settings form to the image list. The menu requests a dark background with a cyan selection where the firmware supports color commands. French labels use ASCII for firmware compatibility.
 - **Raspberry Pi 5** offers `1` for French or `2` for English at startup. Select images and available disks by number. Check the full device path before confirming. See [the Pi guide](docs/raspberry-pi.md).
@@ -104,6 +104,8 @@ sudo cat /var/lib/pxe-homelab/bootstrap-password
 Change it under **Settings** (`Paramètres`). Changing the password removes the bootstrap file and ends existing sessions. Sign in again with the new password.
 
 ## Install from the client catalog
+
+With `--enable-gui`, choose **G** on UEFI or start the graphical Pi client. [Search the catalog](docs/graphical-client.md#search-the-catalog) by name and version. Press **F6** for CentOS Stream, Ubuntu Desktop, Raspberry Pi OS Desktop and additional releases of existing families. Browsing other architectures is read-only on an incompatible machine. The following steps describe text mode.
 
 1. In the console, select **Client code** (`Code client`). This code is valid for 20 minutes. You can generate it with an empty image cache.
 2. On the target, start IPv4 network boot. In iPXE, choose **Browse the OS catalog or start a prepared installation** and enter the code. For a Pi, use the [native boot guide](docs/raspberry-pi.md).

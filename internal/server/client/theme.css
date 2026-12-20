@@ -17,7 +17,7 @@ button:focus, entry:focus, button.card:focus, checkbutton:focus { box-shadow: in
 button.primary, button.primary label { background-color: #59e0c3; color: #071d21; font-weight: bold; }
 button.primary:focus { box-shadow: inset 0 0 0 3px #ffffff; }
 button:disabled { opacity: 0.48; }
-button.card { background-color: #141f34; border: 1px solid #30415f; border-radius: 13px; padding: 19px; }
+button.card { background-color: #141f34; border: 1px solid #30415f; border-radius: 13px; padding: 11px 15px; }
 button.danger { background-color: #913849; border-color: #ed8c92; }
 .warning { background: transparent; color: #ffb59f; font-weight: bold; }
 .console { background-color: #060c17; border-top: 1px solid #27334a; padding: 12px 28px; }
@@ -27,3 +27,12 @@ progressbar progress { background: #59e0c3; }
 check { background-color: #1d2b45; border: 1px solid #8da7cd; min-height: 17px; min-width: 17px; }
 check:checked { background-color: #238b7b; color: white; }
 scrollbar slider { background: #405576; min-width: 7px; border-radius: 6px; }
+
+button.accent { background: #143937; border-color: #297769; }
+button.accent label { color: #87eed8; font-weight: bold; }
+button.accent:hover { background: #195049; }
+button.incompatible { background-color: #121b2c; }
+button.incompatible .name { color: #a4b4ce; }
+combobox button { padding: 5px 8px; }
+entry placeholder { color: #b1c0d8; }
+combobox arrow { color: #a4b4ce; }

@@ -40,7 +40,7 @@ func TestClientOverlay(t *testing.T) {
 	if files["etc/pxe-platform"] != "arm64\n" || !strings.Contains(files["etc/local.d/pxe.start"], "xinit") {
 		t.Fatal("missing startup configuration")
 	}
-	for _, path := range []string{"etc/.default_boot_services", "etc/runlevels/default/local", "usr/local/bin/pxe-pi.py", "usr/local/client/gui.py", "usr/local/client/runtime.py", "usr/local/client/theme.css", "usr/local/client/logos/ubuntu.png"} {
+	for _, path := range []string{"etc/.default_boot_services", "etc/runlevels/default/local", "usr/local/bin/pxe-pi.py", "usr/local/client/gui.py", "usr/local/client/catalog.py", "usr/local/client/logos/centos.png", "usr/local/client/runtime.py", "usr/local/client/theme.css", "usr/local/client/logos/ubuntu.png"} {
 		if _, ok := files[path]; !ok {
 			t.Errorf("missing %s", path)
 		}
@@ -101,7 +101,7 @@ func TestGraphicalClientFlow(t *testing.T) {
 }
 
 func TestInstallerHandoffMatchesIPXE(t *testing.T) {
-	for _, name := range []string{"ubuntu", "arch", "rocky", "debian", "pve", "pbs"} {
+	for _, name := range []string{"ubuntu", "ubuntu-desktop", "centos", "arch", "rocky", "debian", "pve", "pbs"} {
 		r := Release{OS: name, ID: "os-1", Repo: "https://example.test/rocky"}
 		spec := installer(Plan{}, r, "http://pxe.example.test", "test")
 		script := bootScript(Plan{}, r, "http://pxe.example.test", "test")

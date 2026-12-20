@@ -5,7 +5,8 @@ import time
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "internal/server/client"))
-from gui import Console, Gtk, GLib
+from gui import Console, Gtk, GLib, Gdk
+from types import SimpleNamespace
 
 
 class Fake:
@@ -18,9 +19,16 @@ class Fake:
     def request(self, path, data=None):
         self.requests.append((path, data))
         if path.endswith("/open"):
-            return {"kind": "config", "releases": [
+            releases = [
                 dict(os="debian", id="demo", name="Debian", arch="amd64", version="13",
-                     sha256="d" * 64, local=False)]}
+                     sha256="d" * 64, local=False)]
+            if data["extended"]:
+                releases.extend([
+                    dict(os="debian", id="cached", name="Debian", arch="amd64", version="12",
+                         sha256="a" * 64, local=True),
+                    dict(os="centos", id="other", name="CentOS Stream", arch="arm64", version="10",
+                         sha256="b" * 64, local=False)])
+            return {"kind": "config", "releases": releases}
         if path.endswith("/plan"):
             return {"id": "test"}
         if path.endswith("/job/test"):
@@ -54,6 +62,42 @@ with patch("runtime.inventory", return_value=({"/dev/vda": ("virtual disk",)},
     ui.open()
     settle()
     assert len(ui.cards) == 1 and len(Fake.requests) == 1
+    def press(keyval):
+        assert ui.key(None, SimpleNamespace(keyval=keyval))
+
+    press(Gdk.KEY_slash)
+    assert ui.win.get_focus() == ui.search
+    ui.search.set_text("centos")
+    assert len(ui.cards) == 0 and len(Fake.requests) == 1
+    press(Gdk.KEY_F6)
+    settle()
+    assert Fake.requests[-1][1]["extended"] and "centos" not in str(Fake.requests[-1][1])
+    assert not ui.cards and ui.query == "centos"
+    ui.arch_filter.set_active_id("arm64")
+    assert len(ui.cards) == 1
+    ui.cards[0].clicked()
+    assert ui.active == 1 and len(Fake.requests) == 2
+    press(Gdk.KEY_Escape)
+    assert ui.query == "" and ui.architecture == "arm64"
+    press(Gdk.KEY_Escape)
+    assert ui.architecture == "compatible"
+    ui.cache_filter.set_active_id("local")
+    assert len(ui.cards) == 1
+    ui.cache_filter.set_active_id("all")
+    press(Gdk.KEY_slash)
+    ui.search.set_text("deB")
+    press(Gdk.KEY_Down)
+    assert ui.win.get_focus() == ui.cards[0]
+    ui.cards[0].clicked()
+    assert len(ui.cards) == 2 and ui.version_group == ("debian", "amd64")
+    press(Gdk.KEY_Right)
+    assert ui.win.get_focus() == ui.cards[1]
+    press(Gdk.KEY_Escape)
+    assert ui.query == "deB" and ui.version_group is None
+    press(Gdk.KEY_slash)
+    ui.search.set_text("Debian 13")
+    press(Gdk.KEY_Return)
+    assert ui.win.get_focus() == ui.cards[0]
     ui.cards[0].clicked()
     form = widgets(ui.body, Gtk.Button)
     submit = next(b for b in form if (b.get_label() or "").startswith("Prepare"))
@@ -63,14 +107,14 @@ with patch("runtime.inventory", return_value=({"/dev/vda": ("virtual disk",)},
     widgets(ui.body, Gtk.CheckButton)[0].set_active(True)
     assert submit.get_sensitive()
     submit.clicked()
-    assert len(Fake.requests) == 1
+    assert len(Fake.requests) == 2
     widgets(ui.body, Gtk.Entry)[0].set_text("ERASE")
     widgets(ui.body, Gtk.Button)[-1].clicked()
     settle()
-    assert Fake.requests[1][1]["download_sha256"] == "d" * 64
+    assert Fake.requests[2][1]["download_sha256"] == "d" * 64
     action = widgets(ui.body, Gtk.Button)[-1]
     assert action.get_label() == "Erase and install" and not action.get_sensitive()
     widgets(ui.body, Gtk.Entry)[0].set_text("ERASE /dev/vda")
     assert action.get_sensitive()
-    assert len(Fake.requests) == 3
+    assert len(Fake.requests) == 4
     ui.win.destroy()

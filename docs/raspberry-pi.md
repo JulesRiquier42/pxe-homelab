@@ -1,6 +1,6 @@
 # Raspberry Pi 5 network installation
 
-This path uses the native EEPROM bootloader, built-in Ethernet and a temporary Alpine Linux environment. It supports the Raspberry Pi OS Lite and Ubuntu Server for Pi disk images in the catalog. Generic arm64 UEFI ISOs use a separate boot path.
+This path uses the native EEPROM bootloader, built-in Ethernet and a temporary Alpine Linux environment. It supports the Raspberry Pi OS Lite and Ubuntu Server for Pi disk images in the catalog. Press **F6** in the [graphical catalog](graphical-client.md#search-the-catalog) for Raspberry Pi OS Desktop and additional releases. Generic arm64 UEFI ISOs use a separate boot path.
 
 ## Prepare the server
 

@@ -54,25 +54,29 @@ type credential struct {
 	Hash string `json:"hash"`
 }
 type App struct {
-	cfg           Config
-	ctx           context.Context
-	cancel        context.CancelFunc
-	http          *http.Server
-	mu            sync.Mutex
-	credential    credential
-	sessions      map[string]time.Time
-	codes         map[string]codeEntry
-	jobs          map[string]*Job
-	catalog       map[string]Release
-	local         map[string]Release
-	busy          map[string]chan struct{}
-	lengths       sync.Map // release ID to in-flight HTTP content length
-	events        []Event
-	watchers      map[chan Event]bool
-	attempts      map[string][]time.Time
-	refreshing    bool
-	catalogErrors []string
-	updated       time.Time
+	cfg               Config
+	ctx               context.Context
+	cancel            context.CancelFunc
+	http              *http.Server
+	mu                sync.Mutex
+	credential        credential
+	sessions          map[string]time.Time
+	codes             map[string]codeEntry
+	jobs              map[string]*Job
+	catalog           map[string]Release
+	extra             map[string]Release
+	discoveryMu       sync.Mutex
+	discoveryUntil    time.Time
+	discoveryWarnings []string
+	local             map[string]Release
+	busy              map[string]chan struct{}
+	lengths           sync.Map // release ID to in-flight HTTP content length
+	events            []Event
+	watchers          map[chan Event]bool
+	attempts          map[string][]time.Time
+	refreshing        bool
+	catalogErrors     []string
+	updated           time.Time
 }
 
 func randomHex(n int) string {
@@ -331,6 +335,9 @@ func (a *App) release(id string) (Release, bool) {
 		return r, true
 	}
 	r, ok := a.catalog[id]
+	if !ok {
+		r, ok = a.extra[id]
+	}
 	return r, ok
 }
 
@@ -360,9 +367,15 @@ func (a *App) isLocal(r Release) bool {
 }
 
 // All three interfaces must agree about which images are already available.
-func (a *App) releases() []releaseEntry {
+func (a *App) releases() []releaseEntry { return a.listReleases(false) }
+func (a *App) listReleases(extended bool) []releaseEntry {
 	a.mu.Lock()
 	all := make(map[string]Release, len(a.catalog)+len(a.local))
+	if extended {
+		for id, r := range a.extra {
+			all[id] = r
+		}
+	}
 	for id, r := range a.catalog {
 		all[id] = r
 	}

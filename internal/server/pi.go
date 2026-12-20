@@ -72,6 +72,8 @@ func (a *App) clientCode(w http.ResponseWriter, r *http.Request, path, platform 
 	}
 	var input struct {
 		Code        string `json:"code"`
+		Browse      bool   `json:"browse"`
+		Extended    bool   `json:"extended"`
 		Plan        Plan   `json:"plan"`
 		DownloadSHA string `json:"download_sha256"`
 	}
@@ -109,13 +111,24 @@ func (a *App) clientCode(w http.ResponseWriter, r *http.Request, path, platform 
 			jsonOut(w, map[string]string{"kind": "job", "id": c.JobID})
 			return
 		}
+		var warnings []string
+		if input.Extended {
+			warnings = a.discover()
+			a.mu.Lock()
+			current, valid := a.codes[code]
+			a.mu.Unlock()
+			if !valid || current != c || time.Now().After(current.Expires) {
+				fail(w, 400, "Code invalide, expiré ou incompatible")
+				return
+			}
+		}
 		list := []releaseEntry{}
-		for _, rel := range a.releases() {
-			if compatible(rel.Release, platform) && (rel.Local || (rel.URL != "" && rel.SHA256 != "")) {
+		for _, rel := range a.listReleases(input.Extended) {
+			if (input.Browse || compatible(rel.Release, platform)) && (rel.Local || (rel.URL != "" && rel.SHA256 != "")) {
 				list = append(list, rel)
 			}
 		}
-		jsonOut(w, map[string]any{"kind": "config", "releases": list})
+		jsonOut(w, map[string]any{"kind": "config", "releases": list, "warnings": warnings})
 		return
 	}
 	rel, ok := a.release(input.Plan.Release)

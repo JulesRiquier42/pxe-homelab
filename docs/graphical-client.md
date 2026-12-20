@@ -28,22 +28,36 @@ Both clients need wired DHCP, DNS and access to Alpine's main and community repo
 1. Sign in to the server's web console and generate a **Client code**, or prepare a job for one machine and use its installation code.
 2. On UEFI, boot over IPv4 and press **G**. Press **I** instead for the original text flow. On a Pi 5 with the graphical option enabled, the firmware loads Alpine directly. Allow time for the packages and display drivers to load.
 3. Check the keyboard layout with **F3** before entering credentials. Enter the code. A prepared job skips the catalog and form.
-4. Choose a card. **Cached** indicates a local image. **Download** requires an explicit checkbox for that exact version. Opening a card or refreshing the list never starts an OS download. A busy release can be refreshed later.
+4. Press **/** to search and **F6** to find additional releases. Choose a card and, if it lists multiple versions, select the exact build. **Cached** indicates a local image. **Download** requires an explicit checkbox for that exact version. Opening a card or refreshing the list never starts an OS download. A busy release can be refreshed later.
 5. Choose the disk and interface. Enter the host, domain, account and password. Leave all three IPv4 fields blank for DHCP where supported. Proxmox requires a static address and email. The chosen MAC is used by profiles that support interface matching.
 6. Review the target and type `ERASE` to authorize preparation. This consumes the setup code. If validation fails, generate a fresh code. The server verifies downloaded images before preparing boot files.
 7. Check the **physical machine, disk model, size and path**. The final button requires the exact phrase shown, such as `ERASE /dev/vda`. Cancel to leave the disk untouched. An approved download may remain cached.
 
 The client excludes read-only, empty and mounted devices, disks with mounted descendants and active stacked devices. It compares the selected disk's model, size, path, device number, serial and WWN where available before handing over. It also checks the configured MAC when present. Avoid hot-plugging devices. The next kernel may enumerate disks differently. Disconnect unrelated storage before unattended deployment.
 
+## Search the catalog
+
+Press **/** and type a name, version or both. For example, `ubuntu 24.04` narrows the results to matching Ubuntu releases. Search also recognizes short names such as `pbs` and `pve` and architecture aliases such as `x86_64`. Every word must match. Filtering happens in RAM as you type. Your query stays on the client.
+
+- **This machine** is the default. Choose **All architectures**, **x86_64** or **ARM64** to inspect other targets. The client marks incompatible images and blocks installation. The server independently checks the architecture and boot method. A Pi disk image and a generic ARM64 UEFI image are different targets.
+- **All images**, **Cached** and **Not cached** filter individual versions before the client groups them. A card for multiple releases shows how many are cached. Open it to see versions in descending order. Selecting a single result opens the form directly.
+- **F6** adds entries from [official sources](sources.md#extended-catalog) to the current session, preserving the search and filters. Try it when a release is missing. For example, type `centos` and press F6. The server checks supported publisher indexes and checksums. It does not search arbitrary websites or accept user-supplied download URLs.
+- Check the log for unavailable sources. Standard releases, cached media and results from reachable sources remain usable. F5 reloads the active list and hardware. Extended metadata is shared for ten minutes, or one minute after a partial failure. Sign out to return to the standard catalog.
+
+**Only the version you approve can be downloaded.** Checking an index, examining a version, changing a filter or leaving the form never authorizes an image transfer. Older images can be outside the publisher's support period. Check the release before deploying it.
+
 | Key | Action |
 | --- | --- |
 | F2 | Switch English and French on the access or catalog screen |
 | F3 | Switch the local keyboard between US and French |
-| F5 | Refresh the catalog and hardware list |
+| `/` | Focus the search field and select the current query |
+| Down or Enter in search | Focus the first result |
+| F5 | Refresh the active catalog and hardware list |
+| F6 | Look up additional systems and versions from official sources |
 | Arrow keys | Move between cards or navigate a selector |
 | Tab / Shift+Tab | Move between controls |
 | Space / Enter | Toggle a checkbox or activate a focused button |
-| Esc | Return from settings to the catalog, or sign out from the catalog |
+| Esc | Return from settings or a version list, then clear search, reset filters and finally sign out, one step at a time |
 
 ## Progress and handoff
 
@@ -61,4 +75,4 @@ The automated tests use fake disks and HTTP fixtures. The graphical smoke test s
 
 ## Artwork
 
-Brand marks identify the selected system. The respective owners retain their rights. Bundled PNGs come from the [Debian open logo](https://www.debian.org/logos/openlogo-nd.svg), [Ubuntu Circle of Friends](https://assets.ubuntu.com/v1/f38b9c7e-COF%20apple-touch-icon.png), [Rocky Linux](https://rockylinux.org/favicon.png), [Proxmox](https://www.proxmox.com/favicon.svg), [Raspberry Pi](https://www.raspberrypi.com/favicon.ico) and the [Arch Linux](https://archlinux.org/art/) `filesystem` package's `/usr/share/pixmaps/archlinux-logo.svg`. SVG sources were rasterized for the client. Proxmox VE and Backup Server share the Proxmox mark. The Pi edition of Ubuntu uses the Ubuntu mark.
+Brand marks identify the selected system. The respective owners retain their rights. Bundled PNGs come from the [CentOS mark](https://www.centos.org/assets/icons/favicon.svg), [Debian open logo](https://www.debian.org/logos/openlogo-nd.svg), [Ubuntu Circle of Friends](https://assets.ubuntu.com/v1/f38b9c7e-COF%20apple-touch-icon.png), [Rocky Linux](https://rockylinux.org/favicon.png), [Proxmox](https://www.proxmox.com/favicon.svg), [Raspberry Pi](https://www.raspberrypi.com/favicon.ico) and the [Arch Linux](https://archlinux.org/art/) `filesystem` package's `/usr/share/pixmaps/archlinux-logo.svg`. SVG sources were rasterized for the client. Proxmox VE and Backup Server share the Proxmox mark. Ubuntu editions use the Ubuntu mark. Raspberry Pi OS editions share the Raspberry Pi mark.

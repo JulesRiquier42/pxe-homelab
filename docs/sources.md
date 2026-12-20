@@ -15,6 +15,21 @@ The server reads publisher indexes and SHA-256 lists over HTTPS. These requests 
 
 See [catalog discovery](../internal/server/catalog.go) for filename patterns and [server installation](../deploy/install.sh) for the pinned iPXE and Alpine boot archives and their SHA-256 checksums.
 
+## Extended catalog
+
+The graphical client requests [additional metadata](../internal/server/discovery.go) with **F6**. Each source contributes only entries with a matching SHA-256 digest. Publisher availability, installer compatibility and release support vary.
+
+| Source | Versions considered |
+| --- | --- |
+| [CentOS Stream](https://mirror.stream.centos.org/) | Dated boot images for Stream 9 and 10, with matching BaseOS repositories |
+| [Ubuntu](https://releases.ubuntu.com/) and [Ubuntu CD Image](https://cdimage.ubuntu.com/releases/) | Latest indexed series and recent LTS series, up to three series in total. Includes available Server point releases from 22.04, Desktop and preinstalled Pi Server images from 24.04 |
+| [Arch Linux](https://geo.mirror.pkgbuild.com/iso/) | Three most recent dated ISO directories |
+| [Rocky Linux](https://download.rockylinux.org/pub/rocky/) | Boot media for major versions 9 and 10 |
+| [Proxmox](https://enterprise.proxmox.com/iso/) | Listed VE releases from 8.2 and Backup Server releases from 3.2 |
+| [Raspberry Pi OS Lite](https://downloads.raspberrypi.com/raspios_lite_arm64/images/) and [Desktop](https://downloads.raspberrypi.com/raspios_arm64/images/) | Three most recent 64-bit directories for each edition |
+
+Debian continues to use the standard stable installer and previously cached builds. The extended view covers a selection of supported profiles.
+
 ## Technical references
 
 - [iPXE project](https://ipxe.org), [chainloading](https://ipxe.org/howto/chainloading), [menu selection](https://ipxe.org/cmd/choose), [keyboard shortcuts and form fields](https://ipxe.org/cmd/item) and [console colors](https://ipxe.org/cmd/cpair)
