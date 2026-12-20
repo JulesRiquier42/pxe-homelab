@@ -53,7 +53,7 @@ The service can leave job directories behind if stopped before cleanup. Stop the
 Use an isolated deployment LAN. Keep the web port, DHCP proxy, PXE discovery and TFTP traffic on that network. The bundled dnsmasq configuration disables DNS and contains no address pool. The existing DHCP service must remain active.
 
 - Browser sessions use HttpOnly, SameSite Strict cookies. HTTPS deployments also set the Secure attribute. State-changing console requests require the `X-PXE-Request` header. Login and client-code attempts are rate limited by source address.
-- Administrator passwords use PBKDF2-HMAC-SHA256 with a random salt. OpenSSL hashes the target password before the job is stored in memory.
+- Administrator passwords use PBKDF2-HMAC-SHA256 with a random salt and 600,000 iterations. A password set before this version keeps 310,000 until it is changed. OpenSSL hashes the target password before the job is stored in memory.
 - Boot files and prepared distribution media are accessible without a web login. Installation answers and job-specific resources use random 128-bit URL tokens. Protect these URLs because the responses can contain password hashes.
 - HTTP exposes data in transit, including credentials entered in boot forms. DHCP and TFTP also lack encryption. Keep untrusted devices off the deployment network.
 
