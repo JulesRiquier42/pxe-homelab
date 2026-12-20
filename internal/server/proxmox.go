@@ -3,6 +3,8 @@ package server
 import (
 	"compress/gzip"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"os"
@@ -27,12 +29,13 @@ func linkProxmoxBoot(ctx context.Context, image, out string) error {
 	lock, _ := proxmoxBootLocks.LoadOrStore(media, new(sync.Mutex))
 	lock.(*sync.Mutex).Lock()
 	defer lock.(*sync.Mutex).Unlock()
-	st, e := os.Stat(image)
+	// Name the files after the ISO's content. Size and date can survive a
+	// replacement, so only the digest proves the cached files still match.
+	sum, e := fileSHA256(ctx, image)
 	if e != nil {
 		return e
 	}
-	// A replaced ISO gets another name, so its predecessor's files are never reused.
-	cache := filepath.Join(media, fmt.Sprintf("%s%d-%d", proxmoxBootPrefix, st.Size(), st.ModTime().UnixNano()))
+	cache := filepath.Join(media, proxmoxBootPrefix+sum)
 	if _, e = os.Stat(cache); os.IsNotExist(e) {
 		e = buildProxmoxBoot(ctx, image, media, cache)
 	}
@@ -70,6 +73,29 @@ func buildProxmoxBoot(ctx context.Context, image, media, cache string) error {
 		return e
 	}
 	return os.Rename(tmp, cache)
+}
+
+func fileSHA256(ctx context.Context, path string) (string, error) {
+	f, e := os.Open(path)
+	if e != nil {
+		return "", e
+	}
+	defer f.Close()
+	h := sha256.New()
+	buf := make([]byte, 1<<20)
+	for {
+		if e = ctx.Err(); e != nil {
+			return "", e
+		}
+		n, e := f.Read(buf)
+		h.Write(buf[:n])
+		if e == io.EOF {
+			return hex.EncodeToString(h.Sum(nil)), nil
+		}
+		if e != nil {
+			return "", e
+		}
+	}
 }
 
 // A hard link costs no space and survives the deletion of the cached image.

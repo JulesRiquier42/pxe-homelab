@@ -222,3 +222,26 @@ func TestProxmoxBootFilesNeedAJobToken(t *testing.T) {
 		}
 	}
 }
+
+func TestReplacedISOWithSameSizeAndDateIsRebuilt(t *testing.T) {
+	f := newProxmoxFixture(t)
+	if err := f.prepare("one"); err != nil {
+		t.Fatal(err)
+	}
+	st, err := os.Stat(f.image)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Same length and modification time, as a copy that preserves dates would leave.
+	f.replaceISO(t, "iso-2")
+	if err = os.Chtimes(f.image, st.ModTime(), st.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	if err = f.prepare("two"); err != nil {
+		t.Fatal(err)
+	}
+	f.check(t, "two", "iso-2")
+	if n := f.builds(t); n != 2 {
+		t.Fatalf("built %d times", n)
+	}
+}
