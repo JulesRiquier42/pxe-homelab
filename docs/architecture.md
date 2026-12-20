@@ -6,6 +6,7 @@ The Go service embeds the web console, iPXE scripts, installation templates and 
 
 - **UEFI clients** receive their IPv4 lease from the existing DHCP service. The optional dnsmasq proxy provides boot information on the selected interface and serves the architecture-specific iPXE binary over TFTP. The iPXE startup script opens the HTTP menu. A client code opens the catalog. A prepared installation code opens the selected job.
 - **Raspberry Pi 5** uses its EEPROM bootloader and built-in Ethernet controller to load Alpine from TFTP. An OpenRC overlay launches a Python console. The Pi requests a job, streams a compressed disk image from the server and applies the first-boot settings. See [Raspberry Pi setup](raspberry-pi.md).
+- **[Graphical clients](graphical-client.md)** use a platform-specific Alpine overlay containing the GTK program and artwork. The overlay contains no job credentials. After authorization the client polls its own job and uses kexec on UEFI or the native writer on Pi. The client exposes no network service.
 - **Administrators** sign in through the browser to manage media, authorize clients and follow events. The boot menus run on the client before an operating system is installed.
 
 ## Download policy
@@ -14,12 +15,12 @@ Catalog refresh and image transfer are separate operations. On startup, every si
 
 | Request | Effect |
 | --- | --- |
-| `GET /api/state`, `POST /boot/open`, `POST /pi/open` | Read available releases or open an existing job. No image transfer starts. |
+| `GET /api/state`, `POST /boot/open`, `POST /pi/open`, `POST /client/{platform}/open` | Read available releases or open an existing job. No image transfer starts. |
 | `POST /api/refresh` | Refresh release metadata. |
 | `POST /api/fetch` | An authenticated administrator requests one image by ID. The console sends its displayed checksum so the server can reject a stale selection. |
 | `POST /api/import` | Store an administrator-supplied ISO locally. |
 | `POST /api/jobs` | Prepare a job from local media. A missing file fails the request. |
-| `POST /boot/submit`, `POST /pi/plan` | Validate a client code and plan. A remote image requires an explicit `download_sha256` matching that release. A missing or mismatched approval cannot authorize a download. |
+| `POST /boot/submit`, `POST /pi/plan`, `POST /client/{platform}/plan` | Validate a client code and plan. A remote image requires an explicit `download_sha256` matching that release. A missing or mismatched approval cannot authorize a download. |
 
 The checksum binds the choice to the selected image. The one-time code authorizes the client. A holder of a client code can request a supported image and start a deployment, so share codes only with trusted operators.
 
@@ -39,6 +40,7 @@ The systemd deployment uses `/var/lib/pxe-homelab` for service data. Restrict ba
 | `media/<release-id>/` | ISO or compressed image, manifest, extracted files and a `.ready` marker after preparation. Retained until removed by the operator. |
 | `jobs/<job-id>/` | Per-job files, including large Proxmox copies. The running service cleans up expired jobs. |
 | `/srv/pxe-homelab/tftp/` | Bootloaders, iPXE startup script and optional Pi boot files. |
+| `/srv/pxe-homelab/client/` | Graphical UEFI assets and optional Pi graphical startup marker. |
 | `/srv/pxe-homelab/pi/` | Optional Pi kernel module image served over HTTP. |
 | In memory | Sessions last eight hours, client codes 20 minutes, prepared codes two hours and jobs six hours. Restarting clears these and the web log. |
 

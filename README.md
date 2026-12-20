@@ -4,12 +4,13 @@ PXE Homelab serves Linux and Proxmox installers over IPv4 from an Arch Linux hos
 
 **You decide which images to download.** The server checks official release indexes and checksums at startup and every six hours. Opening or refreshing the catalog transfers metadata only. You can ignore a new release and continue to install your cached version.
 
-[Supported systems](docs/compatibility.md) · [Raspberry Pi 5](docs/raspberry-pi.md) · [Architecture and security](docs/architecture.md) · [Sources](docs/sources.md) · [Changelog](CHANGELOG.md)
+[Graphical client](docs/graphical-client.md) · [Supported systems](docs/compatibility.md) · [Raspberry Pi 5](docs/raspberry-pi.md) · [Architecture and security](docs/architecture.md) · [Sources](docs/sources.md) · [Changelog](CHANGELOG.md)
 
 ## Choose an installation workflow
 
 | Where you choose the OS | How it works |
 | --- | --- |
+| On the [graphical client](docs/graphical-client.md) | Boot a temporary Alpine desktop with **G** on UEFI or automatically on an enabled Pi 5. Browse cards, review detected hardware and follow transfers in the local log. |
 | At a UEFI client | Generate a **Client code** in the console. Boot over IPv4, enter the code and browse compatible cached and remote images. Approve a download only if needed. |
 | At a Raspberry Pi 5 | Use the same type of client code in the [native Pi console](docs/raspberry-pi.md). Choose a compatible compressed disk image. |
 | In the browser | Download a specific release or import a supported ISO. Select a local image, configure the target and enter the resulting installation code at the client. |
@@ -34,6 +35,8 @@ Choose **FR** or **EN** on the sign-in screen or in the console header. Use the 
 Typing in a field or working in a dialog suspends global shortcuts. Closing a dialog restores focus to the control that opened it when available. Live updates preserve the search field and the password form.
 
 ### At the boot client
+
+- **Graphical mode** uses F2 for language at sign-in or in the catalog, F3 for keyboard layout, F5 to refresh, arrows to browse, Tab to move and Space or Enter to activate controls. [Setup and recovery](docs/graphical-client.md).
 
 - **iPXE** starts in English. Use `L` on the main menu to switch languages and `I` to enter a code. Navigate with the arrows and Enter, use `1` through `9` for the first nine choices, and press `R` to reload the catalog. Escape returns from the settings form to the image list. The menu requests a dark background with a cyan selection where the firmware supports color commands. French labels use ASCII for firmware compatibility.
 - **Raspberry Pi 5** offers `1` for French or `2` for English at startup. Select images and available disks by number. Check the full device path before confirming. See [the Pi guide](docs/raspberry-pi.md).
@@ -83,6 +86,7 @@ sudo env PXE_SERVER_IP=192.0.2.20 PXE_NETWORK=192.0.2.0 \
   ./deploy/install.sh --enable-proxy --enable-pi
 ```
 
+- Add `--enable-gui` for the [graphical client in RAM](docs/graphical-client.md). This stages Alpine boot files for both UEFI architectures and enables graphics on the Pi if selected.
 - Omit `--enable-pi` for UEFI clients only. The Pi option requires `--enable-proxy`.
 - Omit both flags to install the web service alone. Provide your own boot infrastructure in that case. The iPXE entry point is `/boot/menu?arch=${buildarch}` on the configured server origin.
 - Add `--install-deps` to install missing runtime packages with pacman. The build still requires Go and Make.
@@ -142,7 +146,7 @@ sudo install -m 0755 bin/pxe-homelab /usr/local/bin/pxe-homelab
 sudo systemctl start pxe-homelab
 ```
 
-The binary includes the web UI, iPXE scripts and Pi console. Restarting invalidates active codes and jobs. Review changes to systemd units and external boot files separately. The initial installer refuses to overwrite an existing unit.
+The binary includes the web UI, iPXE scripts, graphical client and Pi console. Restarting invalidates active codes and jobs. Review changes to systemd units and external boot files separately. The initial installer refuses to overwrite an existing unit.
 
 ## Troubleshooting
 

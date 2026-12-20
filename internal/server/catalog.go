@@ -271,6 +271,9 @@ func latestCatalog(ctx context.Context) ([]Release, []string) {
 }
 
 func download(ctx context.Context, url, dest, expected string, progress func(int64)) error {
+	return downloadWithSize(ctx, url, dest, expected, func(int64) {}, progress)
+}
+func downloadWithSize(ctx context.Context, url, dest, expected string, size, progress func(int64)) error {
 	req, e := http.NewRequestWithContext(ctx, "GET", url, nil)
 	if e != nil {
 		return e
@@ -283,6 +286,7 @@ func download(ctx context.Context, url, dest, expected string, progress func(int
 	if res.StatusCode != 200 {
 		return fmt.Errorf("HTTP %d", res.StatusCode)
 	}
+	size(res.ContentLength)
 	f, e := os.OpenFile(dest+".part", os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0600)
 	if e != nil {
 		return e

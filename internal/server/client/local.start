@@ -1,0 +1,31 @@
+#!/bin/sh
+# All packages and installer payloads live in the diskless client's RAM.
+(
+  platform=$(cat /etc/pxe-platform)
+  echo 'PXE Homelab  /  Loading the graphical installer…' >/dev/tty1
+  apk add --no-cache python3 lsblk util-linux-misc iproute2 ca-certificates kbd \
+    parted e2fsprogs xz || {
+      echo 'PXE Homelab  /  Package setup failed. Check network and /var/log/pxe-bootstrap.log' >/dev/tty1
+      exit 1
+    }
+  graphical() {
+    echo "PXE Homelab  /  Installing Xorg and GTK in RAM…" >/dev/tty1
+    apk add --no-cache -X https://dl-cdn.alpinelinux.org/alpine/v3.25/community \
+      eudev eudev-openrc udev-init-scripts-openrc xorg-server xinit xkeyboard-config \
+      xf86-input-libinput xf86-video-fbdev mesa-dri-gallium font-dejavu \
+      py3-gobject3 gtk+3.0 kexec-tools setxkbmap || return 1
+    rc-service mdev stop || true
+    rc-service udev start || return 1
+    udevadm trigger --action=add
+    udevadm settle --timeout=15 || true
+    export HOME=/root LANG=C.UTF-8 GDK_BACKEND=x11 NO_AT_BRIDGE=1
+    echo "PXE Homelab  /  Starting display…" >/dev/tty1
+    xinit /usr/bin/python3 -B /usr/local/client/gui.py -- /usr/bin/Xorg :0 vt7 -nolisten tcp -noreset
+  }
+  graphical
+  if [ "$platform" = pi5 ]; then
+    exec openvt -c 8 -s -w -- python3 /usr/local/bin/pxe-pi.py
+  fi
+  chvt 1
+  echo 'PXE Homelab  /  Restart with PXE and press I for text mode. See /var/log/pxe-bootstrap.log' >/dev/tty1
+) >/var/log/pxe-bootstrap.log 2>&1 &

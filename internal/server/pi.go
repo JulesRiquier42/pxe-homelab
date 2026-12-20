@@ -17,22 +17,7 @@ var piFiles embed.FS
 func (a *App) pi(w http.ResponseWriter, r *http.Request) {
 	path := strings.TrimPrefix(r.URL.Path, "/pi/")
 	if path == "bootstrap.apkovl.tar.gz" && r.Method == "GET" {
-		w.Header().Set("Content-Type", "application/gzip")
-		w.Header().Set("Cache-Control", "no-store")
-		gz := gzip.NewWriter(w)
-		tw := tar.NewWriter(gz)
-		add := func(name string, b []byte, mode int64) {
-			_ = tw.WriteHeader(&tar.Header{Name: name, Mode: mode, Size: int64(len(b)), ModTime: time.Now()})
-			_, _ = tw.Write(b)
-		}
-		local, _ := piFiles.ReadFile("pi/local.start")
-		py, _ := piFiles.ReadFile("pi/pxe-pi.py")
-		add("etc/local.d/pxe.start", local, 0755)
-		add("usr/local/bin/pxe-pi.py", py, 0755)
-		add("etc/pxe-base", []byte(a.cfg.BaseURL+"\n"), 0644)
-		_ = tw.WriteHeader(&tar.Header{Name: "etc/runlevels/default/local", Typeflag: tar.TypeSymlink, Linkname: "../../init.d/local", Mode: 0777})
-		tw.Close()
-		gz.Close()
+		a.overlay(w, "pi5", graphicalAvailable("pi5"))
 		return
 	}
 	if path == "modloop-rpi" && (r.Method == "GET" || r.Method == "HEAD") {
@@ -70,9 +55,13 @@ func (a *App) pi(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		p := j.Plan
-		jsonOut(w, map[string]string{"id": j.ID, "os": j.Image.OS, "host": p.Host, "domain": p.Domain, "user": p.User, "hash": p.Hash, "disk": p.Disk, "cidr": p.CIDR, "gateway": p.Gateway, "dns": p.DNS, "sha256": j.Image.SHA256, "image": a.cfg.BaseURL + "/media/" + j.Image.ID + "/image.img.xz"})
+		jsonOut(w, map[string]string{"id": j.ID, "os": j.Image.OS, "host": p.Host, "domain": p.Domain, "mac": p.MAC, "user": p.User, "hash": p.Hash, "disk": p.Disk, "cidr": p.CIDR, "gateway": p.Gateway, "dns": p.DNS, "sha256": j.Image.SHA256, "image": a.cfg.BaseURL + "/media/" + j.Image.ID + "/image.img.xz"})
 		return
 	}
+	a.clientCode(w, r, path, "pi5")
+}
+
+func (a *App) clientCode(w http.ResponseWriter, r *http.Request, path, platform string) {
 	if r.Method != "POST" || (path != "open" && path != "plan") {
 		http.NotFound(w, r)
 		return
@@ -97,7 +86,7 @@ func (a *App) pi(w http.ResponseWriter, r *http.Request) {
 	}
 	if path == "open" && ok && c.JobID != "" {
 		j := a.jobs[c.JobID]
-		if j == nil || j.Image.Format != "raw-xz" {
+		if j == nil || time.Now().After(j.Expires) || !compatible(j.Image, platform) {
 			ok = false
 		} else {
 			delete(a.codes, code)
@@ -122,7 +111,7 @@ func (a *App) pi(w http.ResponseWriter, r *http.Request) {
 		}
 		list := []releaseEntry{}
 		for _, rel := range a.releases() {
-			if rel.Format == "raw-xz" {
+			if compatible(rel.Release, platform) && (rel.Local || (rel.URL != "" && rel.SHA256 != "")) {
 				list = append(list, rel)
 			}
 		}
@@ -130,8 +119,8 @@ func (a *App) pi(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rel, ok := a.release(input.Plan.Release)
-	if !ok || rel.Format != "raw-xz" {
-		fail(w, 400, "Image Pi incompatible")
+	if !ok || !compatible(rel, platform) {
+		fail(w, 400, "Image incompatible")
 		return
 	}
 	j, e := a.beginJob(input.Plan, input.DownloadSHA)
@@ -140,4 +129,39 @@ func (a *App) pi(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	jsonOut(w, map[string]string{"id": j.ID})
+}
+
+func (a *App) overlay(w http.ResponseWriter, platform string, gui bool) {
+	w.Header().Set("Content-Type", "application/gzip")
+	w.Header().Set("Cache-Control", "no-store")
+	gz := gzip.NewWriter(w)
+	tw := tar.NewWriter(gz)
+	add := func(name string, b []byte, mode int64) {
+		_ = tw.WriteHeader(&tar.Header{Name: name, Mode: mode, Size: int64(len(b)), ModTime: time.Now()})
+		_, _ = tw.Write(b)
+	}
+	local, _ := piFiles.ReadFile("pi/local.start")
+	py, _ := piFiles.ReadFile("pi/pxe-pi.py")
+	if gui {
+		local, _ = clientFiles.ReadFile("client/local.start")
+		add("etc/pxe-platform", []byte(platform+"\n"), 0644)
+		for _, dir := range []string{"client", "client/logos"} {
+			files, _ := clientFiles.ReadDir(dir)
+			for _, file := range files {
+				if file.IsDir() || file.Name() == "local.start" {
+					continue
+				}
+				name := dir + "/" + file.Name()
+				data, _ := clientFiles.ReadFile(name)
+				add("usr/local/"+name, data, 0644)
+			}
+		}
+	}
+	add("etc/local.d/pxe.start", local, 0755)
+	add("usr/local/bin/pxe-pi.py", py, 0755)
+	add("etc/.default_boot_services", nil, 0644)
+	add("etc/pxe-base", []byte(a.cfg.BaseURL+"\n"), 0644)
+	_ = tw.WriteHeader(&tar.Header{Name: "etc/runlevels/default/local", Typeflag: tar.TypeSymlink, Linkname: "../../init.d/local", Mode: 0777})
+	tw.Close()
+	gz.Close()
 }

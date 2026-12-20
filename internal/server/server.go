@@ -66,6 +66,7 @@ type App struct {
 	catalog       map[string]Release
 	local         map[string]Release
 	busy          map[string]chan struct{}
+	lengths       sync.Map // release ID to in-flight HTTP content length
 	events        []Event
 	watchers      map[chan Event]bool
 	attempts      map[string][]time.Time
@@ -185,6 +186,7 @@ func New(c Config) (*App, error) {
 	mux.HandleFunc("/agent/", a.agent)
 	mux.HandleFunc("/job-media/", a.jobMedia)
 	mux.HandleFunc("/pi/", a.pi)
+	mux.HandleFunc("/client/", a.client)
 	a.http = &http.Server{Addr: c.Listen, Handler: a.headers(mux), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 90 * time.Second, MaxHeaderBytes: 1 << 20}
 	go func() {
 		a.refresh()
@@ -428,7 +430,12 @@ func (a *App) ensureMedia(r Release, allowDownload bool) error {
 			return e
 		}
 		a.event("info", "Téléchargement de "+r.Name+" "+r.Version+" "+r.Arch, "Downloading "+englishName(r)+" "+r.Version+" "+r.Arch)
-		e := download(a.ctx, r.URL, image, r.SHA256, func(n int64) {
+		defer a.lengths.Delete(r.ID)
+		e := downloadWithSize(a.ctx, r.URL, image, r.SHA256, func(size int64) {
+			if size > 0 {
+				a.lengths.Store(r.ID, size)
+			}
+		}, func(n int64) {
 			a.event("info", fmt.Sprintf("%s %s : %d Mio", r.Name, r.Arch, n>>20), fmt.Sprintf("%s %s · %d MiB", englishName(r), r.Arch, n>>20))
 		})
 		if e != nil {

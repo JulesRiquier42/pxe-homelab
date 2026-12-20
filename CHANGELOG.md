@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add an optional full-screen Alpine GTK client for UEFI and Pi 5. Include branded OS cards, keyboard controls, disk and network detection, transfer progress, a live log and a final disk-specific confirmation.
+- Reuse UEFI installer parameters for kexec and provide a single-use iPXE recovery code. Read plain-text Pi installation acknowledgements correctly.
+
 - Add light and dark themes and English and French controls to the sign-in page and console. Browser preferences persist locally.
 - Add keyboard navigation, shortcuts, accessible dialog focus and a keyboard help panel. Preserve focus and form input during live updates.
 - Offer bilingual boot menus and keyboard shortcuts in iPXE, plus language selection and numbered disk choices on Raspberry Pi 5.

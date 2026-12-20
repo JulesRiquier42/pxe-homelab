@@ -43,6 +43,11 @@ def request(path, data=None):
         except ValueError:
             raise RuntimeError(str(err)) from err
 
+def report(job, stage):
+    with urllib.request.urlopen(BASE + "/report/" + job + "/" + stage, timeout=15) as result:
+        result.read()
+
+
 def run(*args):
     return subprocess.run(args, check=True, text=True, capture_output=True).stdout
 
@@ -92,8 +97,10 @@ def configure(disk, recipe):
                     directory = root + "/etc/NetworkManager/system-connections"
                     os.makedirs(directory, exist_ok=True)
                     path = directory + "/pxe-lan.nmconnection"
+                    match = ("[ethernet]\nmac-address=" + recipe["mac"] + "\n"
+                             if recipe.get("mac") else "interface-name=eth0\n")
                     with open(path, "w", encoding="utf-8") as f:
-                        f.write("[connection]\nid=pxe-lan\ntype=ethernet\ninterface-name=eth0\nautoconnect-priority=100\n"
+                        f.write("[connection]\nid=pxe-lan\ntype=ethernet\nautoconnect-priority=100\n" + match +
                                 "[ipv4]\nmethod=manual\naddress1=" + recipe["cidr"] + "," + recipe["gateway"] +
                                 "\ndns=" + recipe["dns"] + ";\n[ipv6]\nmethod=auto\n")
                     os.chmod(path, 0o600)
@@ -113,12 +120,14 @@ def configure(disk, recipe):
                 network["ethernets"]["eth0"] = {"addresses": [recipe["cidr"]],
                     "routes": [{"to": "default", "via": recipe["gateway"]}],
                     "nameservers": {"addresses": [recipe["dns"]]}}
+            if recipe.get("mac"):
+                network["ethernets"]["eth0"]["match"] = {"macaddress": recipe["mac"]}
             with open(boot + "/network-config", "w", encoding="utf-8") as f:
                 json.dump(network, f)
     finally:
         subprocess.run(["umount", boot], check=True)
 
-def write_image(disk, recipe):
+def write_image(disk, recipe, progress=None):
     digest = hashlib.sha256()
     decoder = lzma.LZMADecompressor()
     total = 0
@@ -142,6 +151,9 @@ def write_image(disk, recipe):
             if mib - reported >= 64:
                 request("/pi/progress/" + recipe["id"] + "?mib=" + str(mib))
                 reported = mib
+            if progress:
+                progress(total, int(source.headers.get("Content-Length", 0)))
+                continue
             print(text("\rImage reçue · %d Mio", "\rImage received · %d MiB") % mib, end="", flush=True)
         os.fsync(target.fileno())
     print()
@@ -252,11 +264,11 @@ def main():
         raise ValueError(text("Disque absent ou monté", "Disk missing or mounted"))
     if prompt(text("Confirmer l’effacement en saisissant ERASE ", "Confirm by typing ERASE ") + disk) != "ERASE " + disk:
         raise ValueError(text("Installation annulée", "Installation cancelled"))
-    request("/report/" + job + "/start")
+    report(job, "start")
     write_image(disk, recipe)
     configure(disk, recipe)
     os.sync()
-    request("/report/" + job + "/finish")
+    report(job, "finish")
     print(text("Installation terminée. Éteindre et démarrer depuis le disque installé.", "Installation complete. Power off and boot from the installed disk."))
 
 if __name__ == "__main__":

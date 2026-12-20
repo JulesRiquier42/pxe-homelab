@@ -257,7 +257,7 @@ echo "Installation terminée. Redémarrer depuis le disque."
 	}
 	return ""
 }
-func bootScript(p Plan, r Release, base, token string) string {
+func installer(p Plan, r Release, base, token string) bootSpec {
 	prefix := fmt.Sprintf("%s/media/%s", base, r.ID)
 	seed := base + "/seed/" + token
 	switch r.OS {
@@ -267,18 +267,38 @@ func bootScript(p Plan, r Release, base, token string) string {
 			ip, _, _ := net.ParseCIDR(p.CIDR)
 			args = fmt.Sprintf(" netcfg/disable_autoconfig=true netcfg/get_ipaddress=%s netcfg/get_netmask=%s netcfg/get_gateway=%s netcfg/get_nameservers=%s netcfg/confirm_static=true", ip, maskFor(p.CIDR), p.Gateway, p.DNS)
 		}
-		return fmt.Sprintf("#!ipxe\necho Debian installer\nkernel %s/boot/linux auto=true priority=critical url=%s debian-installer/locale=fr_FR.UTF-8%s\ninitrd %s/boot/initrd.gz\nboot\n", prefix, seed, args, prefix)
+		return bootSpec{"Debian", prefix + "/boot/linux", "auto=true priority=critical url=" + seed + " debian-installer/locale=fr_FR.UTF-8" + args, prefix + "/boot/initrd.gz", ""}
 	case "ubuntu":
-		return fmt.Sprintf("#!ipxe\necho Ubuntu installer\nkernel %s/boot/vmlinuz ip=dhcp url=%s/image.iso autoinstall ds=nocloud-net;s=%s/ ---\ninitrd %s/boot/initrd\nboot\n", prefix, prefix, seed, prefix)
+		return bootSpec{"Ubuntu", prefix + "/boot/vmlinuz", "ip=dhcp url=" + prefix + "/image.iso autoinstall ds=nocloud-net;s=" + seed + "/ ---", prefix + "/boot/initrd", ""}
 	case "rocky":
-		return fmt.Sprintf("#!ipxe\necho Rocky installer\nkernel %s/boot/vmlinuz ip=dhcp inst.repo=%s inst.ks=%s\ninitrd %s/boot/initrd.img\nboot\n", prefix, r.Repo, seed, prefix)
+		return bootSpec{"Rocky", prefix + "/boot/vmlinuz", "ip=dhcp inst.repo=" + r.Repo + " inst.ks=" + seed, prefix + "/boot/initrd.img", ""}
 	case "arch":
-		return fmt.Sprintf("#!ipxe\necho Arch installer\nkernel %s/tree/arch/boot/x86_64/vmlinuz-linux ip=dhcp archisobasedir=arch archiso_http_srv=%s/tree/ script=%s/seed/%s\ninitrd %s/tree/arch/boot/x86_64/initramfs-linux.img\nboot\n", prefix, prefix, base, token, prefix)
+		return bootSpec{"Arch", prefix + "/tree/arch/boot/x86_64/vmlinuz-linux", "ip=dhcp archisobasedir=arch archiso_http_srv=" + prefix + "/tree/ script=" + seed, prefix + "/tree/arch/boot/x86_64/initramfs-linux.img", ""}
 	case "pve", "pbs":
 		job := base + "/job-media/" + token
-		return fmt.Sprintf("#!ipxe\necho Proxmox installer\nkernel %s/vmlinuz initrd=initrd.img splash=silent proxmox-start-auto-installer\ninitrd %s/initrd.img\ninitrd %s/proxmox.iso proxmox.iso\nboot\n", job, job, job)
+		return bootSpec{"Proxmox", job + "/vmlinuz", "initrd=initrd.img splash=silent proxmox-start-auto-installer", job + "/initrd.img", job + "/proxmox.iso"}
 	}
-	return "#!ipxe\necho Unsupported installer\nexit\n"
+	return bootSpec{}
+}
+
+type bootSpec struct {
+	Name   string `json:"name"`
+	Kernel string `json:"kernel"`
+	Args   string `json:"args"`
+	Initrd string `json:"initrd"`
+	ISO    string `json:"iso,omitempty"`
+}
+
+func bootScript(p Plan, r Release, base, token string) string {
+	spec := installer(p, r, base, token)
+	if spec.Kernel == "" {
+		return "#!ipxe\necho Unsupported installer\nexit\n"
+	}
+	extra := ""
+	if spec.ISO != "" {
+		extra = "initrd " + spec.ISO + " proxmox.iso\n"
+	}
+	return fmt.Sprintf("#!ipxe\necho %s installer\nkernel %s %s\ninitrd %s\n%sboot\n", spec.Name, spec.Kernel, spec.Args, spec.Initrd, extra)
 }
 func prepareMedia(ctx context.Context, dir string, r Release) error {
 	if e := os.MkdirAll(filepath.Join(dir, "boot"), 0700); e != nil {

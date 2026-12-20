@@ -53,6 +53,7 @@ var englishErrors = map[string]string{
 	"Installation indisponible":                                              "Installation unavailable",
 	"Code invalide, expiré ou incompatible":                                  "Invalid, expired or incompatible code",
 	"Image Pi incompatible":                                                  "Incompatible Pi image",
+	"Image incompatible":                                                     "Incompatible image",
 }
 
 var errorDetails = strings.NewReplacer(

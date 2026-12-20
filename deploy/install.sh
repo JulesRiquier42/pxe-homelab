@@ -4,11 +4,13 @@ set -euo pipefail
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 proxy=0
 pi=0
+gui=0
 deps=0
 for arg in "$@"; do
   case "$arg" in
     --enable-proxy) proxy=1 ;;
     --enable-pi) pi=1 ;;
+    --enable-gui) gui=1 ;;
     --install-deps) deps=1 ;;
     *) echo "Option inconnue : $arg" >&2; exit 2 ;;
   esac
@@ -55,6 +57,11 @@ if (( pi )); then
   tar -xzf "$tmp/alpine.tar.gz" -C "$tmp/alpine"
 fi
 
+if (( gui )); then
+  source "$root/deploy/graphical.sh"
+  stage_graphical "$tmp"
+fi
+
 getent group pxehomelab >/dev/null || groupadd --system pxehomelab
 id pxehomelab >/dev/null 2>&1 || useradd --system --gid pxehomelab --no-create-home --shell /usr/bin/nologin pxehomelab
 install -d -m 0755 /etc/pxe-homelab /srv/pxe-homelab
@@ -99,8 +106,14 @@ arm_64bit=1
 kernel=boot/vmlinuz-rpi
 initramfs boot/initramfs-rpi followkernel
 CONF
+  if (( gui )); then
+    echo "dtoverlay=vc4-kms-v3d-pi5" >> "$pi_dir/config.txt"
+  fi
   printf 'modules=loop,squashfs,sd-mod,usb-storage ip=dhcp alpine_repo=http://dl-cdn.alpinelinux.org/alpine/v3.25/main modloop=http://%s:%s/pi/modloop-rpi apkovl=http://%s:%s/pi/bootstrap.apkovl.tar.gz console=tty1\n' "$ip" "$port" "$ip" "$port" > "$pi_dir/cmdline.txt"
   chmod -R a+rX /srv/pxe-homelab
+fi
+if (( gui )); then
+  install_graphical "$tmp" "$pi" /srv/pxe-homelab/client
 fi
 systemctl daemon-reload
 systemctl enable --now pxe-homelab.service

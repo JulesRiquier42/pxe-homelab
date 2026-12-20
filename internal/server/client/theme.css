@@ -1,0 +1,29 @@
+* { font-family: "DejaVu Sans", sans-serif; font-size: 14px; color: #e8eefb; }
+window, viewport, scrolledwindow { background: #0b1120; }
+.header { background: #111a2d; border-bottom: 1px solid #27334a; padding: 10px 28px; }
+.brand { font-size: 17px; font-weight: bold; letter-spacing: 1px; }
+.title { font-size: 26px; font-weight: bold; }
+.muted, .step { color: #a4b4ce; font-size: 13px; }
+.eyebrow, .active { color: #59e0c3; font-weight: bold; font-size: 12px; letter-spacing: 1px; }
+.rail { background: #0e1627; padding: 10px 28px; }
+.active { border-bottom: 2px solid #59e0c3; padding-bottom: 5px; }
+.name { font-weight: bold; font-size: 16px; }
+.remote { color: #98bcff; font-weight: bold; font-size: 12px; }
+.local { color: #59e0c3; font-weight: bold; font-size: 12px; }
+button, entry, menu, menuitem, combobox { background-image: none; background-color: #18243a; color: #f3f6ff; text-shadow: none; box-shadow: none; border-radius: 8px; }
+button, entry { border: 1px solid #33425d; padding: 5px 13px; min-height: 23px; }
+button:hover, menuitem:hover, button.card:hover { background-color: #223553; }
+button:focus, entry:focus, button.card:focus, checkbutton:focus { box-shadow: inset 0 0 0 2px #8cf2e0; outline-style: none; }
+button.primary, button.primary label { background-color: #59e0c3; color: #071d21; font-weight: bold; }
+button.primary:focus { box-shadow: inset 0 0 0 3px #ffffff; }
+button:disabled { opacity: 0.48; }
+button.card { background-color: #141f34; border: 1px solid #30415f; border-radius: 13px; padding: 19px; }
+button.danger { background-color: #913849; border-color: #ed8c92; }
+.warning { background: transparent; color: #ffb59f; font-weight: bold; }
+.console { background-color: #060c17; border-top: 1px solid #27334a; padding: 12px 28px; }
+textview, textview text { background-color: #060c17; color: #bad1e3; font-family: "DejaVu Sans Mono", monospace; font-size: 13px; }
+progressbar trough, progressbar progress { min-height: 8px; border: none; background: #233149; border-radius: 5px; }
+progressbar progress { background: #59e0c3; }
+check { background-color: #1d2b45; border: 1px solid #8da7cd; min-height: 17px; min-width: 17px; }
+check:checked { background-color: #238b7b; color: white; }
+scrollbar slider { background: #405576; min-width: 7px; border-radius: 6px; }

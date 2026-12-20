@@ -62,14 +62,14 @@ cpair --foreground 0 --background 6 2 || echo
 cpair --foreground 6 --background 0 3 || echo
 :home
 menu HOMELAB / %s
-item --key i start [I] %s
+%sitem --key i start [I] %s
 item --key l language [L] %s
 item --key s shell [S] %s
 item --key x exit [X] %s
 item --gap %s
 choose target || goto exit
 goto ${target}
-:language
+%s:language
 chain --replace %s/boot/menu?arch=%s&lang=%s
 :start
 clear pxecode || echo
@@ -85,10 +85,10 @@ goto home
 :exit
 exit
 `, lang.text("Network installer", "Installation reseau"),
-			lang.text("Browse the OS catalog or start a prepared installation", "Catalogue des OS ou installation preparee"),
+			graphicalItem(arch, lang), lang.text("Browse the OS catalog or start a prepared installation", "Catalogue des OS ou installation preparee"),
 			lang.text("Francais", "English"), lang.text("iPXE shell", "Console iPXE"), lang.text("Return to firmware", "Retour au firmware"),
 			lang.text("Arrows to move / Enter to select / Esc to exit", "Fleches pour naviguer / Entree pour choisir / Echap pour quitter"),
-			base, arch, lang.text("fr", "en"), lang.text("Installation code", "Code d'installation"),
+			graphicalBoot(base, arch, lang), base, arch, lang.text("fr", "en"), lang.text("Installation code", "Code d'installation"),
 			lang.text("One-time code from the admin console", "Code a usage unique de la console web"), base, lang.query(arch)))
 	case path == "open" && r.Method == "POST":
 		if !a.allowedAttempt(r) {
