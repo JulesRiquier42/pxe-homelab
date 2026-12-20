@@ -11,5 +11,5 @@ jobs:
       - run: go test -race ./...
       - run: go vet ./...
       - run: bash -n deploy/install.sh
-      - run: python3 -c "import ast; ast.parse(open('internal/server/pi/pxe-pi.py').read())"
+      - run: python3 -B -m unittest discover -s tests
       - run: node --check internal/server/web/app.js

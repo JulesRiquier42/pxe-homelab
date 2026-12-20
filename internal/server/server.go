@@ -18,6 +18,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -290,6 +291,12 @@ func (a *App) refresh() {
 	a.mu.Lock()
 	// Preserve previously known releases when an upstream source is temporarily unavailable.
 	for _, r := range rs {
+		// A rolling release may reuse a version label (e.g. Rocky's "latest").
+		// Keep the cached build selectable and give the new one its own path.
+		if cached, ok := a.local[r.ID]; ok && cached.SHA256 != r.SHA256 && len(r.SHA256) >= 12 {
+			r.ID += "-" + r.SHA256[:12]
+			r.Version += " [" + r.SHA256[:12] + "]"
+		}
 		for id, old := range a.catalog {
 			if old.OS == r.OS && old.Arch == r.Arch && id != r.ID {
 				delete(a.catalog, id)
@@ -322,7 +329,64 @@ func (a *App) release(id string) (Release, bool) {
 	r, ok := a.catalog[id]
 	return r, ok
 }
-func (a *App) ensureMedia(r Release) error {
+
+// Keep the cached file and the catalog entry separate. A manifest can
+// survive a manual deletion, and an imported ISO may still need extraction.
+type releaseEntry struct {
+	Release
+	Local bool `json:"local"`
+	Busy  bool `json:"busy"`
+}
+
+func imagePath(dir string, r Release) string {
+	if r.Format == "raw-xz" {
+		return filepath.Join(dir, "image.img.xz")
+	}
+	return filepath.Join(dir, "image.iso")
+}
+
+func regularFile(name string) bool {
+	st, err := os.Stat(name)
+	return err == nil && st.Mode().IsRegular()
+}
+
+func (a *App) isLocal(r Release) bool {
+	dir := mediaDir(a.cfg.DataDir, r.ID)
+	return regularFile(imagePath(dir, r)) && (r.URL == "" || regularFile(filepath.Join(dir, ".ready")))
+}
+
+// All three interfaces must agree about which images are already available.
+func (a *App) releases() []releaseEntry {
+	a.mu.Lock()
+	all := make(map[string]Release, len(a.catalog)+len(a.local))
+	for id, r := range a.catalog {
+		all[id] = r
+	}
+	for id, r := range a.local {
+		all[id] = r
+	}
+	list := make([]releaseEntry, 0, len(all))
+	for id, r := range all {
+		list = append(list, releaseEntry{Release: r, Busy: a.busy[id] != nil})
+	}
+	a.mu.Unlock()
+	for i := range list {
+		list[i].Local = a.isLocal(list[i].Release)
+	}
+	sort.Slice(list, func(i, j int) bool {
+		x, y := list[i], list[j]
+		if x.Local != y.Local {
+			return x.Local
+		}
+		if x.Name != y.Name {
+			return x.Name < y.Name
+		}
+		return x.ID < y.ID
+	})
+	return list
+}
+
+func (a *App) ensureMedia(r Release, allowDownload bool) error {
 	a.mu.Lock()
 	if ch, ok := a.busy[r.ID]; ok {
 		a.mu.Unlock()
@@ -331,7 +395,7 @@ func (a *App) ensureMedia(r Release) error {
 		case <-a.ctx.Done():
 			return a.ctx.Err()
 		}
-		if _, e := os.Stat(filepath.Join(mediaDir(a.cfg.DataDir, r.ID), ".ready")); e != nil {
+		if !a.isLocal(r) || !regularFile(filepath.Join(mediaDir(a.cfg.DataDir, r.ID), ".ready")) {
 			return fmt.Errorf("préparation précédente échouée")
 		}
 		return nil
@@ -340,22 +404,29 @@ func (a *App) ensureMedia(r Release) error {
 	a.mu.Unlock()
 	defer func() { a.mu.Lock(); close(a.busy[r.ID]); delete(a.busy, r.ID); a.mu.Unlock() }()
 	dir := mediaDir(a.cfg.DataDir, r.ID)
-	if _, e := os.Stat(filepath.Join(dir, ".ready")); e == nil {
+	image := imagePath(dir, r)
+	present := regularFile(image)
+	if present && regularFile(filepath.Join(dir, ".ready")) {
 		return nil
+	}
+	// Check again inside the preparation lock in case the cache changed
+	// after selection. Official Debian preparation also needs netboot files.
+	if !allowDownload && (!present || r.URL != "") {
+		return fmt.Errorf("image indisponible, téléchargement explicite requis")
 	}
 	if e := os.MkdirAll(dir, 0700); e != nil {
 		return e
 	}
-	image := filepath.Join(dir, "image.iso")
-	if r.Format == "raw-xz" {
-		image = filepath.Join(dir, "image.img.xz")
-	}
-	if _, e := os.Stat(image); os.IsNotExist(e) {
+	if !present {
 		if r.URL == "" || r.SHA256 == "" {
 			return fmt.Errorf("source ou somme absente")
 		}
-		a.event("info", "Téléchargement de "+r.Name+" "+r.Arch)
-		e = download(a.ctx, r.URL, image, r.SHA256, func(n int64) { a.event("info", fmt.Sprintf("%s %s : %d Mio", r.Name, r.Arch, n>>20)) })
+		// Invalidate orphaned markers before replacing a deleted file.
+		if e := os.Remove(filepath.Join(dir, ".ready")); e != nil && !os.IsNotExist(e) {
+			return e
+		}
+		a.event("info", "Téléchargement de "+r.Name+" "+r.Version+" "+r.Arch)
+		e := download(a.ctx, r.URL, image, r.SHA256, func(n int64) { a.event("info", fmt.Sprintf("%s %s : %d Mio", r.Name, r.Arch, n>>20)) })
 		if e != nil {
 			return e
 		}
@@ -379,10 +450,20 @@ func (a *App) ensureMedia(r Release) error {
 	a.event("info", "Image disponible : "+r.Name+" "+r.Arch)
 	return nil
 }
-func (a *App) beginJob(p Plan) (*Job, error) {
+
+// Only a boot client that explicitly approved this exact image can opt in.
+// Web jobs always pass an empty digest and use the cache exclusively.
+func (a *App) beginJob(p Plan, downloadSHA string) (*Job, error) {
 	r, ok := a.release(p.Release)
 	if !ok {
 		return nil, fmt.Errorf("version inconnue")
+	}
+	if downloadSHA != "" && downloadSHA != r.SHA256 {
+		return nil, fmt.Errorf("la version a changé, confirme à nouveau le téléchargement")
+	}
+	allowDownload := downloadSHA != "" && r.URL != ""
+	if !allowDownload && !a.isLocal(r) {
+		return nil, fmt.Errorf("image absente du cache, télécharge-la ou importe-la avant de continuer")
 	}
 	if e := validatePlan(&p, r.OS); e != nil {
 		return nil, e
@@ -394,7 +475,7 @@ func (a *App) beginJob(p Plan) (*Job, error) {
 	a.mu.Unlock()
 	a.event("info", "Installation demandée pour "+p.Host+" ("+r.Name+")")
 	go func() {
-		e := a.ensureMedia(r)
+		e := a.ensureMedia(r, allowDownload)
 		if e == nil && (r.OS == "pve" || r.OS == "pbs") {
 			e = prepareProxmox(a.ctx, a.cfg.Assistant, filepath.Join(mediaDir(a.cfg.DataDir, r.ID), "image.iso"), filepath.Join(a.cfg.DataDir, "jobs", id), a.cfg.BaseURL+"/seed/"+id)
 		}
@@ -414,6 +495,20 @@ func (a *App) beginJob(p Plan) (*Job, error) {
 	}()
 	return j, nil
 }
+
+// The installation clients poll while the server is downloading the image.
+func (a *App) downloadProgress(j Job) (int64, bool) {
+	if j.Status != "preparing" {
+		return 0, false
+	}
+	dir := mediaDir(a.cfg.DataDir, j.Image.ID)
+	info, err := os.Stat(imagePath(dir, j.Image) + ".part")
+	if err != nil {
+		return 0, false
+	}
+	return info.Size() >> 20, true
+}
+
 func (a *App) static(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path == "/" {
 		r.URL.Path = "/index.html"
@@ -559,23 +654,8 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) {
 		os.Remove(filepath.Join(a.cfg.DataDir, "bootstrap-password"))
 		jsonOut(w, map[string]bool{"ok": true})
 	case path == "state" && r.Method == "GET":
+		list := a.releases()
 		a.mu.Lock()
-		rs := map[string]Release{}
-		for k, v := range a.catalog {
-			rs[k] = v
-		}
-		for k, v := range a.local {
-			rs[k] = v
-		}
-		type entry struct {
-			Release
-			Local bool `json:"local"`
-		}
-		list := []entry{}
-		for k, v := range rs {
-			_, ok := a.local[k]
-			list = append(list, entry{v, ok})
-		}
 		jobs := []Job{}
 		for _, j := range a.jobs {
 			jobs = append(jobs, *j)
@@ -591,7 +671,8 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) {
 		jsonOut(w, map[string]bool{"ok": true})
 	case path == "fetch" && r.Method == "POST":
 		var in struct {
-			ID string `json:"id"`
+			ID     string `json:"id"`
+			SHA256 string `json:"sha256"`
 		}
 		if !decode(w, r, &in) {
 			return
@@ -601,8 +682,16 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) {
 			fail(w, 404, "Version inconnue")
 			return
 		}
+		if in.SHA256 != "" && in.SHA256 != rel.SHA256 {
+			fail(w, 409, "La version a changé, actualise le catalogue et confirme à nouveau")
+			return
+		}
+		if rel.URL == "" {
+			fail(w, 400, "Cette image doit être importée")
+			return
+		}
 		go func() {
-			if e := a.ensureMedia(rel); e != nil {
+			if e := a.ensureMedia(rel, true); e != nil {
 				a.event("error", "Téléchargement ou préparation échoué : "+e.Error())
 			}
 		}()
@@ -619,7 +708,7 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) {
 		if !decode(w, r, &p) {
 			return
 		}
-		j, e := a.beginJob(p)
+		j, e := a.beginJob(p, "")
 		if e != nil {
 			fail(w, 400, e.Error())
 			return

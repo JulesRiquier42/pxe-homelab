@@ -1,0 +1,41 @@
+"""Exercise the native Pi selection prompts without a Pi, network or disk."""
+import io
+import runpy
+import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+from unittest.mock import mock_open, patch
+
+SCRIPT = Path(__file__).resolve().parents[1] / "internal/server/pi/pxe-pi.py"
+with patch("builtins.open", mock_open(read_data="http://pxe.example.test")):
+    choose_image = runpy.run_path(str(SCRIPT))["choose_image"]
+
+REMOTE = {"name": "Pi OS", "version": "2", "local": False, "sha256": "a" * 64}
+LOCAL = {"name": "Pi OS", "version": "1", "local": True, "sha256": "b" * 64}
+
+
+class PiCatalogTests(unittest.TestCase):
+    def choose(self, *answers):
+        with patch("builtins.input", side_effect=answers), redirect_stdout(io.StringIO()):
+            return choose_image([LOCAL, REMOTE], "CODE")
+
+    def test_enter_declines_then_cached_image_needs_no_download(self):
+        self.assertEqual(self.choose("2", "", "1"), (LOCAL, ""))
+
+    def test_explicit_approval_is_specific_to_the_selected_image(self):
+        self.assertEqual(self.choose("2", "oui"), (REMOTE, REMOTE["sha256"]))
+
+    def test_cancel_does_not_authorize_download(self):
+        self.assertEqual(self.choose("2", "non", ""), (None, ""))
+
+    def test_reload_uses_the_same_code(self):
+        with patch.dict(choose_image.__globals__, {"request": self.reload}):
+            self.assertEqual(self.choose("R", "1"), (LOCAL, ""))
+
+    def reload(self, path, data):
+        self.assertEqual((path, data), ("/pi/open", {"code": "CODE"}))
+        return {"releases": [LOCAL]}
+
+
+if __name__ == "__main__":
+    unittest.main()

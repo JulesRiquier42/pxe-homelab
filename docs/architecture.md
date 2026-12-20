@@ -1,35 +1,64 @@
-# Architecture et sécurité
+# Architecture and security
 
-## Composants
+## Boot paths
 
-Le serveur Go fournit la console web embarquée, les scripts iPXE, les réponses d’installation et les fichiers en cache. Il ne nécessite aucune dépendance Go externe. Les outils système réalisent les opérations ISO et le hachage des mots de passe.
+The Go service embeds the web console, iPXE scripts, installation templates and native Pi client. It uses the Go standard library and calls system tools for ISO preparation and password hashing.
 
-dnsmasq fournit TFTP et le proxy DHCP sur l’interface LAN. La configuration ne contient aucune plage d’attribution d’adresses. La box continue de répondre aux demandes DHCP et d’attribuer les baux.
+- **UEFI clients** receive their IPv4 lease from the existing DHCP service. The optional dnsmasq proxy provides boot information on the selected interface and serves the architecture-specific iPXE binary over TFTP. The iPXE startup script opens the HTTP menu. A client code opens the catalog. A prepared installation code opens the selected job.
+- **Raspberry Pi 5** uses its EEPROM bootloader and built-in Ethernet controller to load Alpine from TFTP. An OpenRC overlay launches a Python console. The Pi requests a job, streams a compressed disk image from the server and applies the first-boot settings. See [Raspberry Pi setup](raspberry-pi.md).
+- **Administrators** sign in through the browser to manage media, authorize clients and follow events. The boot menus run on the client before an operating system is installed.
 
-Le chemin UEFI charge iPXE depuis TFTP, puis `autoexec.ipxe` charge le menu HTTP. Le menu présente un formulaire de code, puis un choix d’OS et des champs de configuration. L’interface pré-OS est un menu interactif iPXE, sans navigateur HTML. La console web d’administration possède une interface graphique adaptée au navigateur.
+## Download policy
 
-Le Pi 5 charge un noyau Alpine adapté au Pi depuis TFTP. Un overlay OpenRC lance une console locale Python. Le serveur fournit les images disque compressées et les paramètres de l’installation. Cette voie utilise le boot natif du Pi et son Ethernet intégré.
+Catalog refresh and image transfer are separate operations. On startup, every six hours and on manual refresh, the service reads upstream indexes and checksum lists. Previously known releases remain available when a source fails. A refresh never schedules an OS image download.
 
-## Données
+| Request | Effect |
+| --- | --- |
+| `GET /api/state`, `POST /boot/open`, `POST /pi/open` | Read available releases or open an existing job. No image transfer starts. |
+| `POST /api/refresh` | Refresh release metadata. |
+| `POST /api/fetch` | An authenticated administrator requests one image by ID. The console sends its displayed checksum so the server can reject a stale selection. |
+| `POST /api/import` | Store an administrator-supplied ISO locally. |
+| `POST /api/jobs` | Prepare a job from local media. A missing file fails the request. |
+| `POST /boot/submit`, `POST /pi/plan` | Validate a client code and plan. A remote image requires an explicit `download_sha256` matching that release. A missing or mismatched approval cannot authorize a download. |
 
-Le catalogue persiste dans `catalog.json`. Chaque image préparée possède un manifeste et un répertoire sous `media/`. Les fichiers `.ready` marquent les préparations terminées. Les ISO importées sont stockées localement. Les copies Proxmox propres à une installation se trouvent sous `jobs/`.
+The checksum binds the choice to the selected image. The one-time code authorizes the client. A holder of a client code can request a supported image and start a deployment, so share codes only with trusted operators.
 
-Les sessions, les codes, les paramètres d’installation et les événements du journal web restent en mémoire. Les événements sont aussi écrits sur la sortie standard et visibles dans journald. Après un redémarrage, les anciens codes et réponses deviennent invalides. Les anciens répertoires de tâches peuvent être supprimés manuellement après arrêt du service si aucun client ne les utilise.
+Approved transfers use a temporary `.part` file. The server verifies the SHA-256 digest before renaming it. It prepares the boot assets and marks the image ready. Concurrent preparations of the same ID share the work. A failed transfer stops the job. The operator must explicitly request a retry. The server never upgrades a cached image on a schedule.
 
-## Accès
+A client reading local media over the LAN still transfers bytes from the server. OS installers may contact external package repositories. The [compatibility matrix](compatibility.md) lists the main dependencies.
 
-La console utilise un cookie HttpOnly SameSite Strict et une session de huit heures. Les opérations d’écriture exigent un en-tête spécifique. Les tentatives de connexion et d’utilisation des codes sont limitées par adresse source.
+## Storage and lifetimes
 
-Les réponses sont adressées par un jeton aléatoire de 128 bits. Les réponses contiennent des hachages de mots de passe. Les URL sont donc sensibles. Les codes courts sont à usage unique et expirent. Les images et fichiers de démarrage restent accessibles sur le LAN pour permettre le démarrage.
+The systemd deployment uses `/var/lib/pxe-homelab` for service data. Restrict backups to trusted operators.
 
-Le mot de passe administrateur est dérivé avec PBKDF2-HMAC-SHA256. Les mots de passe des systèmes cibles sont hachés via OpenSSL avant stockage en mémoire. Le serveur ne journalise pas ces mots de passe.
+| Path or resource | Contents and lifetime |
+| --- | --- |
+| `admin.json` | Salt and derived administrator password. Persists across restarts. |
+| `bootstrap-password` | Initial login secret. Removed on a successful password change. |
+| `catalog.json` | Cached release metadata. |
+| `media/<release-id>/` | ISO or compressed image, manifest, extracted files and a `.ready` marker after preparation. Retained until removed by the operator. |
+| `jobs/<job-id>/` | Per-job files, including large Proxmox copies. The running service cleans up expired jobs. |
+| `/srv/pxe-homelab/tftp/` | Bootloaders, iPXE startup script and optional Pi boot files. |
+| `/srv/pxe-homelab/pi/` | Optional Pi kernel module image served over HTTP. |
+| In memory | Sessions last eight hours, client codes 20 minutes, prepared codes two hours and jobs six hours. Restarting clears these and the web log. |
+
+The service can leave job directories behind if stopped before cleanup. Stop the service and verify no clients need the files before removing abandoned copies. Preserve the media directory when upgrading to reuse downloaded images.
+
+## Network and access control
+
+Use an isolated deployment LAN. Keep the web port, DHCP proxy, PXE discovery and TFTP traffic on that network. The bundled dnsmasq configuration disables DNS and contains no address pool. The existing DHCP service must remain active.
+
+- Browser sessions use HttpOnly, SameSite Strict cookies. HTTPS deployments also set the Secure attribute. State-changing console requests require the `X-PXE-Request` header. Login and client-code attempts are rate limited by source address.
+- Administrator passwords use PBKDF2-HMAC-SHA256 with a random salt. OpenSSL hashes the target password before the job is stored in memory.
+- Boot files and prepared distribution media are accessible without a web login. Installation answers and job-specific resources use random 128-bit URL tokens. Protect these URLs because the responses can contain password hashes.
+- HTTP exposes data in transit, including credentials entered in boot forms. DHCP and TFTP also lack encryption. Keep untrusted devices off the deployment network.
 
 ## TLS
 
-L’exécutable accepte `-tls-cert` et `-tls-key`. Pour activer TLS, créer une surcharge systemd de `ExecStart`, donner au compte de service un accès en lecture aux certificats, configurer `PXE_BASE_URL` avec l’origine HTTPS et mettre à jour les URL de démarrage. Les clients doivent faire confiance au certificat, y compris iPXE et les environnements d’installation. Le script d’installation configure HTTP pour permettre le premier démarrage sur un LAN isolé.
+The executable accepts `-tls-cert` and `-tls-key` together. Use a systemd override for `ExecStart`, grant the service account read access to the certificate and private key, and set `PXE_BASE_URL` to the HTTPS origin. Update the iPXE and Pi boot URLs together. Verify certificate trust on every boot environment and installer before switching. TLS protects the web traffic only.
 
-TFTP et les échanges DHCP restent sans chiffrement. Le filtrage réseau et la confiance dans le LAN restent nécessaires. Le service n’est pas destiné à une exposition publique.
+## Progress reporting
 
-## Journal
+The console subscribes to server-sent events and keeps up to 500 recent events. The service also writes to journald. While a transfer is active, the boot clients poll for the amount downloaded on the server.
 
-Le journal web reçoit les événements du serveur par SSE. Pour Debian et Ubuntu, un petit agent détecte des étapes connues dans les journaux locaux de l’installateur et transmet uniquement le nom de l’étape. Les journaux bruts peuvent contenir des secrets et ne sont pas envoyés. Les autres installateurs affichent leur progression sur leur console locale. Une étape finale signalée confirme l’exécution du hook correspondant, pas le succès du premier démarrage.
+Debian and Ubuntu helpers report recognized installer stages. Raw installer logs stay on the client because they may contain credentials. Other profiles report fewer stages or use the local console. A final-stage event records that the installer reached its hook. Verify the first boot separately.

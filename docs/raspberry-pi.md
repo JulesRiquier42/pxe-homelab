@@ -1,35 +1,41 @@
-# Raspberry Pi 5
+# Raspberry Pi 5 network installation
 
-Le parcours utilise le chargeur EEPROM natif, le port Ethernet intégré et un environnement Alpine temporaire chargé par TFTP. Il n’exige pas de firmware UEFI tiers.
+This path uses the native EEPROM bootloader, built-in Ethernet and a temporary Alpine Linux environment. It supports the Raspberry Pi OS Lite and Ubuntu Server for Pi disk images in the catalog. Generic arm64 UEFI ISOs use a separate boot path.
 
-## Préparation
+## Prepare the server
 
-Installer le serveur avec `--enable-proxy --enable-pi`. Le script récupère une archive Alpine officielle vérifiée, place ses fichiers sous `tftp/pi5/` et sert le modloop via HTTP. Au démarrage, Alpine récupère les paquets nécessaires depuis ses dépôts. Le Pi doit disposer d’un accès Internet pour cette étape.
+Follow the [Arch Linux installation guide](../README.md#install-the-server) with `--enable-proxy --enable-pi`. The installer verifies the Alpine archive and places boot files under `/srv/pxe-homelab/tftp/pi5/`. Alpine retrieves its kernel modules and configuration overlay from the PXE server and installs runtime packages from its repositories. The Pi needs Internet access for that step even when its target image is cached.
 
-Configurer l’EEPROM depuis un système Raspberry Pi OS fonctionnel, selon le [guide officiel de configuration du bootloader](https://www.raspberrypi.com/documentation/computers/raspberry-pi.html). La commande habituelle pour modifier la configuration est
+## Configure the EEPROM
+
+Start from a working Raspberry Pi OS installation. Record your existing settings and keep a recovery card available. Check the [official bootloader configuration guide](https://www.raspberrypi.com/documentation/computers/raspberry-pi.html#raspberry-pi-bootloader-configuration) before changing boot order.
 
 ```bash
 sudo rpi-eeprom-config -e
 ```
 
-Ajouter ou adapter ces paramètres en conservant les autres réglages nécessaires
+Update the following entries, preserving other settings. Replace the documentation address `192.0.2.20` with the server's actual IPv4 address. Keep the trailing slash on the prefix.
 
 ```text
 BOOT_ORDER=0xf12
-TFTP_IP=192.168.1.10
+TFTP_IP=192.0.2.20
 TFTP_PREFIX=1
 TFTP_PREFIX_STR=pi5/
 ```
 
-L’ordre ci-dessus essaie le réseau, puis la carte SD, puis recommence. Pour privilégier ensuite le support installé, remettre un ordre adapté aux disques utilisés. Par exemple `0xf461` essaie SD, NVMe puis USB avant de recommencer. Une configuration EEPROM incorrecte peut empêcher le démarrage. Conserver un support de récupération et suivre la documentation Raspberry Pi.
+This example tries the network first, then the SD card, and repeats. Save the settings and follow the EEPROM tool's instructions to apply them. After installation, restore a boot order that prefers the installed storage. For example, `0xf461` tries SD, NVMe and USB in that order before restarting the sequence.
 
-## Installation
+## Select and install an image
 
-1. Créer un code client dans la console web.
-2. Démarrer le Pi par Ethernet. La console locale affiche les images compatibles.
-3. Choisir l’image, le support et les paramètres. Confirmer l’effacement en saisissant `ERASE /dev/...`.
-4. Attendre la vérification SHA256, puis éteindre et démarrer depuis le support installé.
+1. Connect Ethernet, a display and a keyboard. In the web console, generate a **Client code** (`Code client`).
+2. Boot the Pi from the network and enter the code. The local console lists compatible images and their cache status. Type `R` to reload the server list, or press Enter with a blank selection to cancel.
+3. Enter an image number. A cached image proceeds directly to configuration. For a remote image, type `oui` to authorize the download. Pressing Enter accepts the default `non` and returns to the list.
+4. Choose the disk and enter the host, user and network settings. Type `ERASE` to submit the plan. Only then can the server download the selected image. Watch the transfer progress on the client.
+5. Check the disk path again. The Pi refuses missing or mounted disks. Type `ERASE` followed by a space and the exact device path shown on screen to begin writing.
+6. Wait for verification and configuration to finish. Power off, select the installed disk in the boot order, then start the Pi.
 
-Pour Raspberry Pi OS, la configuration utilise le fichier `userconf.txt`, le marqueur SSH et, pour une IP statique, un profil NetworkManager. Pour Ubuntu, les fichiers cloud-init de la partition de démarrage sont configurés.
+A prepared installation code skips the catalog and configuration form. The final disk confirmation still applies.
 
-Le Pi n’installe pas automatiquement les ISO ARM génériques ou Proxmox. Le firmware du Pi et les noyaux génériques ont des exigences matérielles différentes. Le démarrage natif et la configuration de la première connexion restent à valider sur le Pi réel.
+> The Pi verifies the compressed stream after writing. A failed checksum or interrupted write leaves the target unsafe to boot. Repeat the installation on a known-good disk.
+
+Raspberry Pi OS uses `userconf.txt`, an SSH marker and an optional NetworkManager profile for static IPv4. Ubuntu uses cloud-init files on the boot partition. Verify access, networking and the boot order on the actual device.

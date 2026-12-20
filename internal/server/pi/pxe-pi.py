@@ -131,6 +131,33 @@ def write_image(disk, recipe):
     if not decoder.eof or digest.hexdigest() != recipe["sha256"]:
         raise RuntimeError("Image incomplète ou SHA256 incorrect. Le disque doit être réinstallé.")
 
+def choose_image(releases, code):
+    while True:
+        if not releases:
+            print("Aucune image disponible pour le moment.")
+        for i, image in enumerate(releases, 1):
+            status = "En cache" if image["local"] else "Téléchargement requis"
+            if image.get("busy") and not image["local"]:
+                status = "Préparation en cours"
+            print(f"{i}. {image['name']} {image['version']} · {status}")
+        choice = prompt("Numéro de l’image, R pour recharger le catalogue, Entrée pour annuler")
+        if choice.lower() == "r":
+            releases = request("/pi/open", {"code": code})["releases"]
+            continue
+        if not choice:
+            return None, ""
+        if not choice.isdigit() or not 1 <= int(choice) <= len(releases):
+            print("Image invalide.")
+            continue
+        selected = releases[int(choice) - 1]
+        if selected["local"]:
+            return selected, ""
+        if selected.get("busy"):
+            print("Préparation en cours. Recharge le catalogue dans un instant.")
+            continue
+        if prompt("Télécharger cette image sur le serveur à la validation ? (oui/non)", "non").lower() == "oui":
+            return selected, selected["sha256"]
+
 def main():
     print("\033[2J\033[H\033[1;36mPXE HOMELAB / Raspberry Pi 5\033[0m")
     code = prompt("Code de la console d’administration")
@@ -138,12 +165,10 @@ def main():
     if result.get("kind") == "job":
         job = result["id"]
     else:
-        releases = result["releases"]
-        for i, r in enumerate(releases, 1):
-            print("%d. %s %s" % (i, r["name"], r["version"]))
-        index = int(prompt("Image")) - 1
-        if index < 0 or index >= len(releases):
-            raise ValueError("Image invalide")
+        selected, download_sha = choose_image(result["releases"], code)
+        if selected is None:
+            print("Installation annulée.")
+            return
         print("Disques disponibles")
         for path, size, mounted in disks():
             print("  %s  %s  %s" % (path, size, "monté" if mounted else ""))
@@ -157,14 +182,18 @@ def main():
         dns = prompt("DNS") if cidr else ""
         if prompt("Toutes les données de ce disque seront effacées. Saisir ERASE") != "ERASE":
             raise ValueError("Installation annulée")
-        result = request("/pi/plan", {"code": code, "plan": {"release": releases[index]["id"],
+        result = request("/pi/plan", {"code": code, "download_sha256": download_sha,
+            "plan": {"release": selected["id"],
             "host": host, "domain": domain, "user": user, "password": password, "disk": disk,
             "cidr": cidr, "gateway": gateway, "dns": dns, "mac": "", "email": "", "confirm": "ERASE"}})
         password = None
         job = result["id"]
     while True:
         result = request("/pi/job/" + job)
-        print("État :", result["status"])
+        if "download_mib" in result:
+            print(f"Téléchargement sur le serveur · {result['download_mib']} Mio")
+        else:
+            print("État :", result["status"])
         if result["status"] == "failed":
             raise RuntimeError(result.get("error", "Préparation échouée"))
         if result["status"] in ("ready", "started"):

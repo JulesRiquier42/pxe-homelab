@@ -1,62 +1,104 @@
 # PXE Homelab
 
-Serveur de déploiement pour un hôte Arch Linux. Une console web authentifiée gère les images, les installations et les événements. Les clients UEFI utilisent iPXE. Le Raspberry Pi 5 dispose d’un parcours réseau natif séparé.
+PXE Homelab serves Linux and Proxmox installers over IPv4 from an Arch Linux host. Pick an operating system at the client during network boot, or prepare a deployment in the authenticated web console. The optional dnsmasq proxy supplies boot information while your existing DHCP server continues to assign addresses.
 
-## Fonctionnalités
+**You decide which images to download.** The server checks official release indexes and checksums at startup and every six hours. Opening or refreshing the catalog transfers metadata only. You can ignore a new release and continue to install your cached version.
 
-- Catalogue actualisé toutes les six heures depuis les sources officielles, avec téléchargement à la demande et vérification SHA256.
-- Debian, Ubuntu Server, Arch Linux, Rocky Linux, Proxmox VE et Proxmox Backup Server. Les architectures affichées dépendent des images publiées par chaque éditeur.
-- Import d’ISO et préparation des fichiers de démarrage pour les installateurs pris en charge.
-- Configuration du hostname, du domaine, du compte, du disque et du réseau DHCP ou statique. Un code à usage unique lance l’installation depuis le client.
-- Journal web en direct pour les téléchargements, les préparations et les étapes reconnues des installateurs Debian et Ubuntu. Le parcours Pi signale aussi la progression de l’écriture.
-- Service systemd et proxy DHCP/TFTP dnsmasq. La box reste responsable des baux IPv4.
-- Raspberry Pi 5 en démarrage réseau natif avec Raspberry Pi OS Lite 64 bits et Ubuntu Server pour Pi.
+[Supported systems](docs/compatibility.md) · [Raspberry Pi 5](docs/raspberry-pi.md) · [Architecture and security](docs/architecture.md) · [Sources](docs/sources.md) · [Changelog](CHANGELOG.md)
 
-## Avant de commencer
+## Choose an installation workflow
 
-Le serveur attendu est `192.168.1.10/24`. Le proxy écoute sur l’interface qui possède cette adresse. Le Geekom doit démarrer en UEFI réseau avec Secure Boot désactivé pour les chargeurs iPXE fournis. Le Pi doit être relié en Ethernet et son EEPROM doit être configurée comme décrit dans [le guide Pi](docs/raspberry-pi.md).
+| Where you choose the OS | How it works |
+| --- | --- |
+| At a UEFI client | Generate a **Client code** in the console. Boot over IPv4, enter the code and browse compatible cached and remote images. Approve a download only if needed. |
+| At a Raspberry Pi 5 | Use the same type of client code in the [native Pi console](docs/raspberry-pi.md). Choose a compatible compressed disk image. |
+| In the browser | Download a specific release or import a supported ISO. Select a local image, configure the target and enter the resulting installation code at the client. |
 
-Une installation efface **tout le disque cible**. Vérifier son nom sur la machine cliente avant de confirmer. Tester d’abord sur une VM ou un disque dédié. L’installation automatique dépend des installateurs et du matériel. Voir [la matrice de compatibilité](docs/compatibilite.md).
+The web console and native Pi prompts are in French. This guide includes the corresponding on-screen labels. The iPXE menu is in English.
 
-## Installation sur Arch
+> **Data loss warning**
+>
+> Automated installations overwrite the selected **client disk**. Back up the target, verify its device path and test with a disposable disk or VM first. A prepared installation code can start an unattended installation as soon as the client accepts it.
 
-Prérequis de compilation et d’exécution
+## Requirements
+
+- An Arch Linux server with systemd, a stable IPv4 address and enough disk space for images, extracted files and temporary installer copies.
+- A trusted wired deployment network with DHCP. Use the bundled proxy on the same broadcast domain as the clients. Check for existing PXE, proxy DHCP or TFTP services before enabling it.
+- A supported amd64 or arm64 UEFI client with IPv4 network boot, or a Raspberry Pi 5 with Ethernet. The supplied iPXE binaries require a firmware configuration that permits them to run. The project does not provision Secure Boot trust.
+- Internet access for the server to discover and download releases. Some installers also retrieve packages from upstream repositories. See [network dependencies](docs/compatibility.md).
+
+The default deployment uses HTTP and TFTP. Restrict access to a trusted LAN or deployment VLAN. Never forward the service to the public Internet. See [security considerations](docs/architecture.md#network-and-access-control).
+
+## Install the server
+
+### 1. Build on Arch Linux
+
+Run these commands from the repository root as a regular user.
 
 ```bash
-sudo pacman -S --needed go libarchive openssl xorriso zstd curl dnsmasq iproute2
-make test
-make build
-sudo ./deploy/install.sh --enable-proxy --enable-pi
+sudo pacman -S --needed go make libarchive openssl xorriso zstd curl dnsmasq iproute2
+make test build
+ip -br -4 addr show
 ```
 
-Le script installe un utilisateur système dédié, le service web et, avec les options indiquées, le proxy et les fichiers de démarrage. Il vérifie les sommes des archives iPXE et Alpine. Il ne modifie pas le DHCP de la box. Pour installer les dépendances manquantes depuis les dépôts Arch configurés, utiliser `--install-deps` avec le script.
+### 2. Choose the network
 
-Si l’adresse ou le réseau diffèrent, définir `PXE_SERVER_IP`, `PXE_NETWORK`, `PXE_NETMASK`, `PXE_INTERFACE` et éventuellement `PXE_PORT` dans l’environnement de la commande exécutée en root. Les valeurs par défaut correspondent au réseau indiqué ci-dessus. L’interface est détectée à partir de l’adresse du serveur.
+Find the IPv4 address and interface that clients can reach. Use the corresponding subnet address and dotted netmask. The following values are documentation examples. **Replace them with your own before running the installer.**
 
-Ouvrir **http://192.168.1.10:8080**. Récupérer le mot de passe initial sur le serveur
+| Variable | Example | Meaning |
+| --- | --- | --- |
+| `PXE_SERVER_IP` | `192.0.2.20` | Address assigned to the server, without a prefix length |
+| `PXE_NETWORK` | `192.0.2.0` | Network address of the deployment subnet |
+| `PXE_NETMASK` | `255.255.255.0` | IPv4 subnet mask, here for a /24 |
+| `PXE_INTERFACE` | `enp3s0` | LAN interface for proxy DHCP and TFTP. Omit to detect it from the server IP |
+| `PXE_PORT` | `8080` | TCP port for the web console, boot files and installer responses |
+
+```bash
+sudo env PXE_SERVER_IP=192.0.2.20 PXE_NETWORK=192.0.2.0 \
+  PXE_NETMASK=255.255.255.0 PXE_INTERFACE=enp3s0 PXE_PORT=8080 \
+  ./deploy/install.sh --enable-proxy --enable-pi
+```
+
+- Omit `--enable-pi` for UEFI clients only. The Pi option requires `--enable-proxy`.
+- Omit both flags to install the web service alone. Provide your own boot infrastructure in that case. The iPXE entry point is `/boot/menu?arch=${buildarch}` on the configured server origin.
+- Add `--install-deps` to install missing runtime packages with pacman. The build still requires Go and Make.
+
+The installer creates a dedicated service account and enables the selected systemd units. The proxy option retrieves the pinned iPXE archive. The Pi option adds a pinned Alpine boot environment. These are boot components. The OS image cache starts empty on a fresh install.
+
+### 3. Sign in
+
+Open the URL printed by the installer, for example `http://192.0.2.20:8080` with the example values above. Read the initial password on the server.
 
 ```bash
 sudo cat /var/lib/pxe-homelab/bootstrap-password
 ```
 
-Le changer dans Paramètres. Le fichier initial est supprimé après modification. Aucun mot de passe n’est inclus dans le dépôt.
+Change it under **Settings** (`Paramètres`). Changing the password removes the bootstrap file and ends existing sessions. Sign in again with the new password.
 
-## Installer une machine
+## Install from the client catalog
 
-1. Dans la console, actualiser le catalogue si nécessaire. Choisir une image puis **Configurer**. L’image est téléchargée automatiquement si elle manque.
-2. Saisir les paramètres et le disque cible. Écrire `ERASE` après vérification du disque. La console affiche un code temporaire.
-3. Démarrer le client en réseau. Dans iPXE, saisir le code de l’installation. Sur le Pi, saisir le code dans la console native.
-4. Suivre la préparation et les étapes dans **Journal en direct**. Après installation, démarrer depuis le disque local.
+1. In the console, select **Client code** (`Code client`). This code is valid for 20 minutes. You can generate it with an empty image cache.
+2. On the target, start IPv4 network boot. In iPXE, choose **Browse the OS catalog or start a prepared installation** and enter the code. For a Pi, use the [native boot guide](docs/raspberry-pi.md).
+3. Pick an OS and version. **Cached** uses the local image. **Download required** opens a confirmation menu. **Back to the OS list** is the default. Choose **Download this image when I submit the installation** to authorize only that image. You can return to the list without starting a transfer.
+4. Enter the hostname, domain, user, password, disk and network settings. Use `-` for unused iPXE fields. Check the disk path carefully before typing `ERASE` and submitting.
+5. The server validates the form, downloads the approved image if needed, verifies its SHA-256 checksum and prepares the installer. The client polls for progress and boots the installer when ready. A failed transfer or checksum stops the job.
+6. Monitor the client and the **Live log** (`Journal en direct`). After installation, boot from the target disk.
 
-Autre parcours
+**Reload the server catalog** reopens the current server list using the same client code. Use it while a catalog refresh or another transfer is in progress. A submitted form consumes the code, including on validation failure.
 
-1. Cliquer sur **Code client** dans la console.
-2. Saisir le code au démarrage du client.
-3. Choisir l’OS et remplir les champs directement dans le formulaire iPXE ou dans la console du Pi.
+## Prepare an installation in the browser
 
-Le code client expire après 20 minutes. Un code d’installation préparée expire après deux heures. Un code utilisé ne peut pas être réutilisé. Les configurations de travail expirent après six heures ou au redémarrage du service.
+1. Open **System images** (`Images système`). **Refresh** (`Actualiser`) checks for releases without downloading them.
+2. For a remote entry, select **Download** (`Télécharger`), review the version and architecture, and confirm or cancel. Alternatively, use **Import ISO** (`Importer un ISO`) for a [supported local file](docs/compatibility.md#imported-isos).
+3. Choose **Configure** (`Configurer`) on a local image. The **New installation** form lists local files only. If a file is missing, download or import it explicitly.
+4. Complete the form, check the selected disk and type `ERASE`. Generate the installation code. It is valid for two hours and tied to the selected deployment.
+5. Enter the code on a compatible network-booted client. The selected installation proceeds without a second OS selection.
 
-## Exploitation
+For DHCP, leave the static network fields empty in the browser. For static IPv4, supply an address with prefix length, gateway and DNS server. Ubuntu Server on UEFI also requires the network adapter's MAC address for static configuration. Proxmox requires a static address and email address.
+
+## Operate and update
+
+Check the installed units and follow their logs. Skip the proxy commands on web-only deployments.
 
 ```bash
 sudo systemctl status pxe-homelab pxe-homelab-proxy
@@ -64,13 +106,9 @@ sudo journalctl -u pxe-homelab -f
 sudo journalctl -u pxe-homelab-proxy -f
 ```
 
-Le service web stocke ses données dans `/var/lib/pxe-homelab`. Les fichiers TFTP sont dans `/srv/pxe-homelab/tftp`. Les ISO Proxmox préparées sont copiées pour chaque installation et peuvent occuper plusieurs gigaoctets. Les copies expirées sont nettoyées pendant le fonctionnement. Prévoir de l’espace pour les images, les extractions et les copies temporaires.
+The service reads `/etc/pxe-homelab/service.env`. The proxy reads `/etc/pxe-homelab/dnsmasq.conf`. If the address or port changes, also update the URLs in `/srv/pxe-homelab/tftp/autoexec.ipxe` and, when enabled, `/srv/pxe-homelab/tftp/pi5/cmdline.txt`. Update the Pi EEPROM server address if necessary and restart the affected services.
 
-Les paramètres d’écoute sont dans `/etc/pxe-homelab/service.env` et la configuration réseau dans `/etc/pxe-homelab/dnsmasq.conf`. Après modification, adapter aussi les URL de `autoexec.ipxe` et du `cmdline.txt` du Pi. Redémarrer les services concernés.
-
-### Mise à jour du binaire
-
-Après sauvegarde des données et lecture des changements
+To update the executable, wait for all active installations to finish and back up the [persistent data](docs/architecture.md#storage-and-lifetimes). Review changes before installing.
 
 ```bash
 git pull --ff-only
@@ -80,40 +118,26 @@ sudo install -m 0755 bin/pxe-homelab /usr/local/bin/pxe-homelab
 sudo systemctl start pxe-homelab
 ```
 
-Les unités et les fichiers de démarrage ont leurs propres versions. Vérifier leurs changements avant de les remplacer.
+The binary includes the web UI, iPXE scripts and Pi console. Restarting invalidates active codes and jobs. Review changes to systemd units and external boot files separately. The initial installer refuses to overwrite an existing unit.
 
-### Développement
+## Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| No network boot | Check wired connectivity, IPv4 UEFI boot, firmware trust settings, DHCP lease, subnet, firewall and proxy logs. |
+| iPXE repeats or never opens the menu | Check TFTP access to `autoexec.ipxe` and HTTP access to the configured boot URL. |
+| Only some releases appear | Check architecture and boot method, then source warnings. Reload the server catalog after metadata refresh. |
+| An image appears in the catalog but not in the web installation form | Download it explicitly, import it, or use a client code to choose it at boot. |
+| Download or preparation failed | Read the live log. Check free space, mirror access, checksums and required extraction tools before retrying. |
+| Pi cannot load boot files | Check the [EEPROM settings](docs/raspberry-pi.md) and TFTP directory prefix. |
+
+## Development
+
+Use loopback for local testing. The initial password is written to `data/bootstrap-password`.
 
 ```bash
-make test
-make build
+make test build
 ./bin/pxe-homelab -listen 127.0.0.1:8080 -base-url http://127.0.0.1:8080 -data ./data
 ```
 
-Le premier lancement crée `data/bootstrap-password`. Les tests des sources officielles sont facultatifs et nécessitent Internet
-
-```bash
-PXE_LIVE_TEST=1 go test -v ./internal/server
-go test -race ./...
-```
-
-## Sécurité
-
-Ce service est destiné à un LAN de confiance. Les fichiers de démarrage et les images sont accessibles aux clients sans connexion. Les réponses d’installation contiennent des hachages de mots de passe et sont accessibles par un jeton aléatoire temporaire. HTTP et TFTP ne chiffrent pas le trafic. Isoler le réseau de déploiement et limiter son accès avec le pare-feu. Ne pas exposer le port web à Internet.
-
-La console utilise un mot de passe haché par PBKDF2, des cookies de session HttpOnly et une protection contre les requêtes intersites. Le mot de passe du système cible est haché avant stockage en mémoire. Le jeton de réponse donne accès à ce hachage. Les formulaires iPXE transmis en HTTP restent lisibles sur le réseau. Pour un LAN non fiable, configurer TLS avec un certificat approuvé par les clients et adapter les URL de démarrage. TFTP reste non chiffré. Voir [sécurité et architecture](docs/architecture.md).
-
-## Dépannage
-
-- Aucun démarrage réseau sur le Geekom — vérifier UEFI IPv4, Secure Boot, câble, VLAN et journal dnsmasq. La box doit continuer à attribuer les IP.
-- Boucle iPXE — vérifier que `autoexec.ipxe` est accessible à la racine TFTP. Certains firmwares demandent une configuration spécifique.
-- Pi sans fichiers TFTP — vérifier `TFTP_IP`, `TFTP_PREFIX` et `BOOT_ORDER` dans l’EEPROM.
-- Échec Proxmox — vérifier `xorriso`, `zstd`, l’espace libre et la compatibilité de l’ISO avec l’installation automatisée.
-- Catalogue incomplet — consulter les avertissements de la console et le journal systemd. Les versions précédemment connues sont conservées si une source est indisponible.
-
-## Documentation
-
-- [Architecture et sécurité](docs/architecture.md)
-- [Compatibilité des installateurs](docs/compatibilite.md)
-- [Démarrage natif Raspberry Pi 5](docs/raspberry-pi.md)
-- [Sources officielles](docs/sources.md)
+Run `go test -race ./...` for the server tests and `python3 -B -m unittest discover -s tests` for the Pi selection prompts. Set `PXE_LIVE_TEST=1` to include a check against the official metadata sources. That check requires Internet access and does not download OS images. The automated tests do not perform a full installation on physical hardware.

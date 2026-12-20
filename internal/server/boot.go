@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 	"time"
 )
@@ -39,7 +38,7 @@ func (a *App) boot(w http.ResponseWriter, r *http.Request) {
 		script(w, fmt.Sprintf(`#!ipxe
 console --x 1024 --y 768 || echo
 menu HOMELAB / Network installer
-item start Configure or launch an installation
+item start Browse the OS catalog or start a prepared installation
 item shell iPXE shell
 item exit Return to firmware
 choose target || goto exit
@@ -128,7 +127,7 @@ exit
 			bootError(w, "Invalid operating system", base, arch)
 			return
 		}
-		j, e := a.beginJob(p)
+		j, e := a.beginJob(p, get("download_sha256"))
 		if e != nil {
 			a.event("warning", "Formulaire client refusé : "+e.Error())
 			bootError(w, "Invalid settings; check the admin console and request a new code", base, arch)
@@ -142,32 +141,46 @@ exit
 	}
 }
 func (a *App) fieldsScript(w http.ResponseWriter, code, arch string) {
-	a.mu.Lock()
-	m := map[string]Release{}
-	for k, v := range a.catalog {
-		m[k] = v
-	}
-	for k, v := range a.local {
-		m[k] = v
-	}
-	a.mu.Unlock()
-	list := []Release{}
-	for _, r := range m {
-		if r.Arch == arch && r.Format != "raw-xz" && idRE.MatchString(r.ID) {
-			list = append(list, r)
-		}
-	}
-	sort.Slice(list, func(i, j int) bool { return list[i].Name+list[i].Version < list[j].Name+list[j].Version })
 	var b strings.Builder
-	b.WriteString("#!ipxe\nmenu HOMELAB / Choose an OS\n")
-	for _, r := range list {
-		fmt.Fprintf(&b, "item %s %s %s\n", r.ID, r.Name, r.Version)
+	b.WriteString("#!ipxe\n:systems\nmenu HOMELAB / Choose an OS\n")
+	var list []releaseEntry
+	for _, r := range a.releases() {
+		if r.Arch != arch || r.Format == "raw-xz" || !idRE.MatchString(r.ID) {
+			continue
+		}
+		status := "Cached"
+		if !r.Local {
+			if r.Busy {
+				fmt.Fprintf(&b, "item --gap [Preparing] %s %s\n", r.Name, r.Version)
+				continue
+			}
+			if r.URL == "" || r.SHA256 == "" {
+				continue
+			}
+			status = "Download required"
+		}
+		fmt.Fprintf(&b, "item %s [%s] %s %s\n", r.ID, status, r.Name, r.Version)
+		list = append(list, r)
 	}
-	b.WriteString("item cancel Cancel\nchoose selected || goto cancel\ngoto ${selected}\n")
+	b.WriteString("item reload Reload the server catalog\nitem cancel Cancel\nchoose selected || goto cancel\ngoto ${selected}\n")
 	for _, r := range list {
-		fmt.Fprintf(&b, ":%s\nset pxerelease %s\ngoto fields\n", r.ID, r.ID)
+		fmt.Fprintf(&b, ":%s\nset pxerelease %s\nset pxedownload -\n", r.ID, r.ID)
+		if !r.Local {
+			fmt.Fprintf(&b, `menu Download %s %s (%s) to the server?
+item back Back to the OS list
+item approve Download this image when I submit the installation
+choose --default back decision || goto systems
+iseq ${decision} approve || goto systems
+set pxedownload %s
+`, r.Name, r.Version, r.Arch, r.SHA256)
+		}
+		b.WriteString("goto fields\n")
 	}
-	fmt.Fprintf(&b, `:fields
+	fmt.Fprintf(&b, `:reload
+params
+param code %s
+chain --replace %s/boot/open?arch=%s##params
+:fields
 set pxehost node
 set pxedomain home.arpa
 set pxeuser admin
@@ -192,6 +205,7 @@ item pxeconfirm Type ERASE to erase the target disk
 present || goto cancel
 params
 param release ${pxerelease}
+param download_sha256 ${pxedownload}
 param host ${pxehost}
 param domain ${pxedomain}
 param user ${pxeuser}
@@ -206,7 +220,7 @@ param confirm ${pxeconfirm}
 chain --replace %s/boot/submit?code=%s&arch=%s##params
 :cancel
 chain --replace %s/boot/menu?arch=%s
-`, a.cfg.BaseURL, code, arch, a.cfg.BaseURL, arch)
+`, code, a.cfg.BaseURL, arch, a.cfg.BaseURL, code, arch, a.cfg.BaseURL, arch)
 	script(w, b.String())
 }
 func (a *App) waitScript(w http.ResponseWriter, id, arch string) {
@@ -231,7 +245,11 @@ func (a *App) waitScript(w http.ResponseWriter, id, arch string) {
 	case "failed":
 		bootError(w, "Preparation failed; inspect the admin console", a.cfg.BaseURL, arch)
 	default:
-		script(w, fmt.Sprintf("#!ipxe\necho HOMELAB / Preparing installation...\nsleep 3\nchain --replace %s/boot/wait/%s?arch=%s\n", a.cfg.BaseURL, id, arch))
+		message := "Preparing installation..."
+		if mib, ok := a.downloadProgress(copy); ok {
+			message = fmt.Sprintf("Downloading %s %s on the server... %d MiB", copy.Image.Name, copy.Image.Version, mib)
+		}
+		script(w, fmt.Sprintf("#!ipxe\necho HOMELAB / %s\nsleep 3\nchain --replace %s/boot/wait/%s?arch=%s\n", message, a.cfg.BaseURL, id, arch))
 	}
 }
 func serveSafe(w http.ResponseWriter, r *http.Request, root, relative string) {

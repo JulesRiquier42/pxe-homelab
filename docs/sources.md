@@ -1,23 +1,27 @@
-# Sources
+# Release sources and technical references
 
-Les versions et les sommes SHA256 sont découvertes dans les index officiels suivants
+## Catalog metadata
 
-- [Debian CD](https://cdimage.debian.org/debian-cd/current/) et [Debian Installer](https://deb.debian.org/debian/dists/stable/main/)
-- [Ubuntu Releases](https://releases.ubuntu.com/) et [Ubuntu CD Image](https://cdimage.ubuntu.com/releases/)
-- [Arch Linux ISO](https://geo.mirror.pkgbuild.com/iso/latest/)
-- [Rocky Linux](https://download.rockylinux.org/pub/rocky/)
-- [Proxmox ISO](https://enterprise.proxmox.com/iso/)
-- [Raspberry Pi OS Lite](https://downloads.raspberrypi.com/raspios_lite_arm64/images/)
+The server reads publisher indexes and SHA-256 lists over HTTPS. These requests discover available images without transferring ISO or disk image payloads. An approved download uses the checksum supplied by the publisher. Publisher GPG signatures are not verified automatically.
 
-Références techniques
+| Family | Official sources |
+| --- | --- |
+| Debian | [CD images](https://cdimage.debian.org/debian-cd/current/) and [Debian Installer netboot files](https://deb.debian.org/debian/dists/stable/main/) |
+| Ubuntu Server and Ubuntu Server for Pi | [Ubuntu Releases](https://releases.ubuntu.com/) and [Ubuntu CD Image](https://cdimage.ubuntu.com/releases/) |
+| Arch Linux | [Latest ISO directory](https://geo.mirror.pkgbuild.com/iso/latest/) |
+| Rocky Linux | [Distribution and repository index](https://download.rockylinux.org/pub/rocky/) |
+| Proxmox VE and Proxmox Backup Server | [Proxmox ISO index](https://enterprise.proxmox.com/iso/) |
+| Raspberry Pi OS Lite | [64-bit disk image archive](https://downloads.raspberrypi.com/raspios_lite_arm64/images/) |
 
-- [iPXE, chainloading](https://ipxe.org/howto/chainloading)
-- [dnsmasq, manuel](https://thekelleys.org.uk/dnsmasq/docs/dnsmasq-man.html)
-- [Debian Preseed](https://wiki.debian.org/DebianInstaller/Preseed/)
-- [Ubuntu Autoinstall](https://canonical-subiquity.readthedocs-hosted.com/en/latest/intro-to-autoinstall.html)
-- [Proxmox Installer](https://github.com/proxmox/pve-installer)
-- [Raspberry Pi, configuration du bootloader](https://www.raspberrypi.com/documentation/computers/raspberry-pi.html)
-- [Raspberry Pi OS, configuration initiale](https://www.raspberrypi.com/news/raspberry-pi-bullseye-update-april-2022/)
-- [Alpine Linux](https://www.alpinelinux.org/downloads/)
+See [catalog discovery](../internal/server/catalog.go) for filename patterns and [server installation](../deploy/install.sh) for the pinned iPXE and Alpine boot archives and their SHA-256 checksums.
 
-Les sommes sont obtenues par HTTPS auprès de la même source que les images. Les signatures GPG des éditeurs ne sont pas vérifiées automatiquement. Les archives de démarrage iPXE et Alpine sont épinglées par SHA256 dans le script d’installation.
+## Technical references
+
+- [iPXE project](https://ipxe.org), [chainloading](https://ipxe.org/howto/chainloading), [menu selection](https://ipxe.org/cmd/choose) and [form fields](https://ipxe.org/cmd/item)
+- [dnsmasq manual](https://thekelleys.org.uk/dnsmasq/docs/dnsmasq-man.html)
+- [Debian preseed](https://wiki.debian.org/DebianInstaller/Preseed/)
+- [Ubuntu autoinstall](https://canonical-subiquity.readthedocs-hosted.com/en/latest/intro-to-autoinstall.html)
+- [Proxmox installer](https://github.com/proxmox/pve-installer)
+- [Raspberry Pi bootloader configuration](https://www.raspberrypi.com/documentation/computers/raspberry-pi.html#raspberry-pi-bootloader-configuration)
+- [Raspberry Pi OS initial user configuration](https://www.raspberrypi.com/news/raspberry-pi-bullseye-update-april-2022/)
+- [Alpine Linux downloads](https://www.alpinelinux.org/downloads/)

@@ -56,7 +56,11 @@ func (a *App) pi(w http.ResponseWriter, r *http.Request) {
 			fail(w, 404, "Installation inconnue")
 			return
 		}
-		jsonOut(w, map[string]string{"status": j.Status, "error": j.Error})
+		state := map[string]any{"status": j.Status, "error": j.Error}
+		if mib, ok := a.downloadProgress(j); ok {
+			state["download_mib"] = mib
+		}
+		jsonOut(w, state)
 		return
 	}
 	if strings.HasPrefix(path, "recipe/") && r.Method == "GET" {
@@ -78,8 +82,9 @@ func (a *App) pi(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var input struct {
-		Code string `json:"code"`
-		Plan Plan   `json:"plan"`
+		Code        string `json:"code"`
+		Plan        Plan   `json:"plan"`
+		DownloadSHA string `json:"download_sha256"`
 	}
 	if !decode(w, r, &input) {
 		return
@@ -115,17 +120,8 @@ func (a *App) pi(w http.ResponseWriter, r *http.Request) {
 			jsonOut(w, map[string]string{"kind": "job", "id": c.JobID})
 			return
 		}
-		a.mu.Lock()
-		m := map[string]Release{}
-		for k, v := range a.catalog {
-			m[k] = v
-		}
-		for k, v := range a.local {
-			m[k] = v
-		}
-		a.mu.Unlock()
-		list := []Release{}
-		for _, rel := range m {
+		list := []releaseEntry{}
+		for _, rel := range a.releases() {
 			if rel.Format == "raw-xz" {
 				list = append(list, rel)
 			}
@@ -138,7 +134,7 @@ func (a *App) pi(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "Image Pi incompatible")
 		return
 	}
-	j, e := a.beginJob(input.Plan)
+	j, e := a.beginJob(input.Plan, input.DownloadSHA)
 	if e != nil {
 		fail(w, 400, e.Error())
 		return
