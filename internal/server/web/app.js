@@ -6,7 +6,14 @@ const icons = {
  keyboard:'<rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12h.1M10 12h.1M14 12h.1M18 12h.1M8 15h8"/>',
  grid:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
  layers:'<path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5"/>',
- play:'<circle cx="12" cy="12" r="9"/><path d="m10 8 6 4-6 4Z"/>',
+ play:'<path d="M4 3h16v13H4z M8 21h8 M12 16v5 M8 10h3l2-3 2 5 1-2h1"/>',
+ mark:'<path fill="currentColor" stroke="none" d="M1 6 12 1l11 5-11 5z M1 10l11 5 11-5v4l-11 5L1 14z M1 18l11 5v3L1 21z"/>',
+ search:'<circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>',
+ key:'<path d="M21 7a5 5 0 0 1-6.7 4.7L10 16H7v3H4v2H2v-5l9-9A5 5 0 0 1 21 7z M16 6h.3"/>',
+ right:'<path d="M5 12h14 M13 6l6 6-6 6"/>',
+ warn:'<path d="M10.5 4a1.7 1.7 0 0 1 3 0L22 19q.5 2-1.5 2h-17Q1 21 2 19z M12 9v5 M12 17.5v.1"/>',
+ info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5 M12 7.5v.1"/>',
+ error:'<circle cx="12" cy="12" r="9"/><path d="M12 7v6 M12 16v.1"/>',
  terminal:'<rect x="3" y="4" width="18" height="16" rx="3"/><path d="m7 9 3 3-3 3m6 0h4"/>',
  settings:'<circle cx="12" cy="12" r="3"/><path d="m9 3 1 2h4l1-2 3 2-1 2 2 3 2 1v3l-2 1-2 3 1 2-3 2-1-2h-4l-1 2-3-2 1-2-2-3-2-1v-3l2-1 2-3-1-2Z"/>',
  server:'<rect x="3" y="3" width="18" height="8" rx="2"/><rect x="3" y="13" width="18" height="8" rx="2"/><path d="M7 7h.1M7 17h.1M12 7h5m-5 10h5"/>',
@@ -16,17 +23,17 @@ const icons = {
  upload:'<path d="M12 16V4m-5 5 5-5 5 5M4 17v4h16v-4"/>'
 };
 function icon(n){return '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">'+(icons[n]||'')+'</svg>'}
-function heroArt(){return '<svg class="hero-art" viewBox="0 0 300 220" fill="none" aria-hidden="true"><defs><linearGradient id="box" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#57c9bc"/><stop offset="1" stop-color="#20878a"/></linearGradient></defs><g stroke="#70d6ca" stroke-opacity=".36" stroke-width="1"><path d="M18 157 149 207 286 151M18 168 149 218 286 162M35 145l-20 8m253-13 22 9M150 31v-17m-3 0h6M38 81l25 9m181-8 26-11M70 182l-13 14m177-12 15 13"/><circle cx="15" cy="153" r="4"/><circle cx="286" cy="151" r="4"/><circle cx="149" cy="207" r="4"/></g><g stroke="#8be8d6" stroke-width="1.5" stroke-linejoin="round"><path d="m65 129 84 32 91-38-85-31Z" fill="#18545d"/><path d="m65 129 84 32v18l-84-33Z" fill="#17434e"/><path d="m149 161 91-38v18l-91 38Z" fill="#20646a"/><path d="m65 101 84 32 91-38-85-31Z" fill="#276f73"/><path d="m65 101 84 32v18l-84-33Z" fill="#17434e"/><path d="m149 133 91-38v18l-91 38Z" fill="#20646a"/><path d="m65 73 84 32 91-38-85-31Z" fill="url(#box)"/><path d="m65 73 84 32v18L65 90Z" fill="#17434e"/><path d="m149 105 91-38v18l-91 38Z" fill="#20646a"/><path d="m85 69 67-25 64 23-68 28Z" stroke="#a3eee0" fill="#44aaa3"/><path d="m112 67 37 14 38-15-37-13Z" stroke="#baf5e9" fill="#30918e"/></g><g fill="#7cf2c9"><circle cx="78" cy="84" r="2.5"/><circle cx="78" cy="112" r="2.5"/><circle cx="78" cy="140" r="2.5"/></g><g stroke="#64b7b2" stroke-width="2"><path d="m91 89 35 13m-35 15 35 13m-35 15 35 13m39-43 58-24m-58 52 58-24m-58 52 58-24"/></g></svg>'}
 const $$ = selector => [...document.querySelectorAll(selector)];
 const esc = value => String(value ?? '').replace(/[&<>"']/g, ch =>
   ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[ch]));
 const app = $('#app'), login = $('#login'), content = $('#content'), dialog = $('#modal');
-const marks = {centos:'C', 'ubuntu-desktop':'U', 'raspios-desktop':'R', debian:'D', ubuntu:'U', arch:'A', rocky:'R', pve:'P', pbs:'B', raspios:'R', 'ubuntu-pi':'U'};
 const pages = $$('#nav button').map(b => b.dataset.page);
 const currentPage = () => pages.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'overview';
 let page = currentPage(), state = {releases:[],jobs:[],events:[]};
 let filter = '', archFilter = 'all', stream, refreshTimer, toastTimer, loginError, opener;
-let loadSequence = 0;
+let loadSequence = 0, nextLoad = 0, streamLost = false, stale = false;
+let logQuery = '', logLevel = '', errorsOnly = false;
+let keysEnabled = readPreference('keys') !== 'off';
 const nameOf = r => r.os === 'ubuntu-pi' ? t('ubuntuPi') : r.name;
 const sortedReleases = () => [...state.releases].sort((a,b) =>
   nameOf(a).localeCompare(nameOf(b), language) || a.arch.localeCompare(b.arch));
@@ -47,7 +54,17 @@ $$('#nav button').forEach((b,index) => {
 });
 $$('[data-icon]').forEach(el => el.innerHTML = icon(el.dataset.icon));
 
+function applyKeys() {
+  app.classList.toggle('no-keys',!keysEnabled);
+  $$('#nav button, .quick, .help').forEach(b => {
+    const key = b.querySelector('kbd,.nav-key').textContent;
+    if (keysEnabled) b.setAttribute('aria-keyshortcuts',key);
+    else b.removeAttribute('aria-keyshortcuts');
+  });
+}
 function translateShell() {
+  applyKeys();
+  connection();
   applyPreferences();
   const dark = document.documentElement.dataset.theme === 'dark';
   $$('[data-action="theme"]').forEach(b => {
@@ -88,8 +105,15 @@ async function api(path, body) {
 function showLogin() {
   ++loadSequence;
   clearTimeout(refreshTimer);
+  refreshTimer = null;
   stream?.close();
   stream = null;
+  stale = streamLost = false;
+  $('#startup').hidden = true;
+  state = {releases:[],jobs:[],events:[]};
+  filter = logQuery = logLevel = '';
+  archFilter = 'all';
+  errorsOnly = false;
   if (dialog.open) dialog.close();
   content.replaceChildren();
   document.title = 'PXE Homelab';
@@ -97,40 +121,99 @@ function showLogin() {
   login.classList.remove('hidden');
   $('#login-form input').focus();
 }
+function connection() {
+  const box = $('#connection');
+  const message = stale ? 'stale' : streamLost ? 'liveLost' : null;
+  box.hidden = !message;
+  box.querySelector('span').textContent = message ? t(message) : '';
+}
+function scheduleLoad(delay) {
+  const due = Date.now()+delay;
+  if (refreshTimer && nextLoad <= due) return;
+  clearTimeout(refreshTimer);
+  nextLoad = due;
+  refreshTimer = setTimeout(load,delay);
+}
+function subscribe() {
+  const source = stream = new EventSource('/api/events');
+  source.onopen = () => {
+    if (source !== stream) return;
+    streamLost = false;
+    connection();
+    // Recover events between the snapshot and opening (or reopening) the stream.
+    scheduleLoad(250);
+  };
+  source.onerror = () => {
+    if (source !== stream) return;
+    streamLost = true;
+    connection();
+    scheduleLoad(3000);
+  };
+  source.onmessage = e => {
+    if (source !== stream) return;
+    const event = JSON.parse(e.data);
+    state.events.push(event);
+    const removed = state.events.length > 500 && state.events.shift();
+    const box = $('#log-list');
+    if (box && removed && matchesLog(removed)) {
+      if (page==='logs') box.lastElementChild?.remove();
+      else if (errorsOnly) {
+        // Only five rows are shown. Re-evaluate the oldest match at the boundary.
+        renderLogs();
+        scheduleLoad(900);
+        return;
+      }
+    }
+    if (box && matchesLog(event)) {
+      box.querySelector('.empty')?.remove();
+      box.insertAdjacentHTML('afterbegin',logRow(event));
+      if (box.childElementCount > (page==='overview'?5:500)) box.lastElementChild.remove();
+    }
+    if (box && !box.childElementCount) renderLogs();
+    scheduleLoad(900);
+  };
+}
 async function load() {
+  clearTimeout(refreshTimer);
+  refreshTimer = null;
   const seq = ++loadSequence;
   let data;
   try { data = await api('state'); }
   catch (err) {
-    if (seq === loadSequence) {
-      if (app.classList.contains('hidden')) showLogin();
-      toast(errorText(err));
+    if (seq !== loadSequence) return;
+    if (app.classList.contains('hidden')) {
+      showLogin();
+      loginError = err;
+      $('#login-error').textContent = errorText(err);
+    } else {
+      stale = true;
+      connection();
+      scheduleLoad(5000);
     }
     return;
   }
   if (seq !== loadSequence) return;
+  const previous = state;
   state = data;
-  state.events ??= [];
+  for (const key of ['events','releases','jobs']) state[key] ??= [];
   const first = app.classList.contains('hidden');
+  $('#startup').hidden = true;
   login.classList.add('hidden');
   app.classList.remove('hidden');
   $('#node-address').textContent = new URL(state.base).host;
-  if (!stream) {
-    stream = new EventSource('/api/events');
-    stream.onmessage = e => {
-      state.events.push(JSON.parse(e.data));
-      if (state.events.length > 500) state.events.shift();
-      renderLogs();
-      clearTimeout(refreshTimer);
-      refreshTimer = setTimeout(load, 900);
-    };
-  }
-  render();
+  stale = false;
+  if (!stream || stream.readyState === EventSource.CLOSED) subscribe();
+  connection();
+  const changed = page!=='logs' || JSON.stringify(previous.events)!==JSON.stringify(state.events);
+  if (first || changed) render();
   if (first) $('#nav [aria-current]').focus({preventScroll:true});
+  // Expiry and release availability can change without a new log entry.
+  scheduleLoad(streamLost || state.refreshing ? 3000 : 30000);
 }
 $('#login-form').onsubmit = async e => {
   e.preventDefault();
   const form = e.currentTarget;
+  form.querySelector('button').disabled = true;
   try {
     await api('login', {password:form.elements.password.value});
     form.reset();
@@ -141,7 +224,7 @@ $('#login-form').onsubmit = async e => {
     loginError = err;
     $('#login-error').textContent = errorText(err);
     form.elements.password.select();
-  }
+  } finally { form.querySelector('button').disabled = false; }
 };
 
 function go(next) {
@@ -170,84 +253,159 @@ $('.skip').onclick = e => {
 function button(text, action, cls='secondary', id='') {
   return `<button type="button" class="${cls}" data-action="${action}" data-id="${esc(id)}">${text}</button>`;
 }
-function card(r) {
-  const label = r.local ? (r.url ? 'cached':'imported') : r.busy ? 'preparing' : r.url ? 'remote':'missing';
-  const action = r.local ? button(t('configure'),'plan','primary',r.id)
-    : r.busy ? button(t('showLog'),'logs')
-    : r.url ? button(icon('download')+t('download'),'fetch','secondary',r.id) : button(t('importISO'),'import');
-  return `<article class="card" data-release="${esc(r.id)}">
-    <div class="card-top"><div aria-hidden="true" class="os-icon os-${esc(r.os)}">${esc(marks[r.os]||'?')}</div>
-    <div><h3>${esc(nameOf(r))}</h3><div class="version">${esc(r.version)}</div></div></div>
-    <div class="tags"><span class="tag">${esc(r.arch)}</span>
-      <span class="tag ${r.local?'ready':''}">${t(label)}</span></div>
-    <div class="actions">${action}</div></article>`;
+const activeJob = j => j.status === 'preparing' || j.status === 'started';
+const needsAttention = j => activeJob(j) || j.status === 'failed';
+const jobPriority = {failed:0, started:1, preparing:2, ready:3, finished:4};
+function orderedJobs(list) {
+  return [...list].sort((a,b) => (jobPriority[a.status] ?? 5) - (jobPriority[b.status] ?? 5)
+    || a.host.localeCompare(b.host,language,{numeric:true}) || a.id.localeCompare(b.id));
+}
+function jobList(list, watching=false) {
+  if (!list.length) return '<div class="empty">'+icon('play')+
+    '<div><strong>'+t(watching?'quiet':'noRecords')+'</strong><p>'+t('quietHint')+'</p></div></div>';
+  const images = new Map(state.releases.map(r => [r.id, r]));
+  return `<table><thead><tr><th>${t('machine')}</th><th>${t('image')}</th><th>${t('status')}</th></tr></thead>
+    <tbody>${orderedJobs(list).map(j => {
+      const r = images.get(j.release);
+      const image = r ? [nameOf(r),r.version,r.arch].join(' · ') : j.release;
+      const symbol = {started:'activity',preparing:'refresh',failed:'warn',finished:'info',ready:'check'}[j.status];
+      return `<tr><th scope="row">${esc(j.host)}</th><td>${esc(image)}</td>
+        <td><span class="status ${esc(j.status)}">${icon(symbol)}${esc(t(j.status==='finished'?'checkBoot':j.status))}</span>
+        ${j.error ? '<p class="error">'+esc(localized(j,'error'))+'</p>' : ''}</td></tr>`;
+    }).join('')}</tbody></table>`;
+}
+function sourceNotice() {
+  const count = state.warnings?.length;
+  if (!count) return '';
+  return `<div class="notice sources">${icon('warn')}<strong>${count} ${t(count===1?'source':'sources')}</strong>
+    ${state.releases.length ? '<span>'+t('sourceHint')+'</span>' : ''}
+    ${linkButton('sourceLink','sources')}</div>`;
+}
+function linkButton(label,action) {
+  return button('<span>'+t(label)+'</span>'+icon('right'),action,'ghost');
 }
 function heading(title, hint, actions='', section=false) {
   const tag = section ? 'h2' : 'h1';
   return `<div class="${section?'section':'page'}-head">
-    <div><${tag}>${t(title)}</${tag}><p>${t(hint)}</p></div><div class="actions">${actions}</div></div>`;
+    <div><${tag}>${t(title)}</${tag}>${hint?'<p>'+t(hint)+'</p>':''}</div>
+    ${actions?'<div class="actions">'+actions+'</div>':''}</div>`;
+}
+function jobButtons() {
+  return button(icon('key')+t('clientCode'),'code')+button(icon('plus')+t('newJob'),'new','primary');
+}
+function jobStats() {
+  const metrics = [
+    ['play',state.jobs.filter(activeJob).length,'running'],
+    ['warn',state.jobs.filter(j=>j.status==='failed').length,'failures'],
+    ['layers',state.releases.filter(r=>r.local).length,'cachedCount'],
+    ['server',state.releases.length,'known']
+  ];
+  return metrics.map(([glyph,value,label])=>`<div class="${label==='failures' && value?'error':''}">
+    <dt>${icon(glyph)}${t(label)}</dt><dd>${value}</dd></div>`).join('');
+}
+function overview() {
+  if (!$('#watch-list')) {
+    content.innerHTML = heading('supervision',null,jobButtons())+`
+      <div class="watch-area"><dl class="metrics"></dl><div id="source-warning"></div>
+      <section class="section watch">${heading('monitoring',null,linkButton('seeJobs','jobs'),true)}
+        <div class="lined" id="watch-list"></div></section></div>
+      <section class="section">${heading('recent',null,
+        button(t('errorsOnly'),'errors','secondary compact')+linkButton('logs','logs'),true)}
+        <div class="lined" id="log-list"></div></section>
+      <div class="catalog-link">${icon('layers')}<strong>${t('catalog')}</strong><span id="known"></span>
+        ${linkButton('browse','images')}</div>`;
+  }
+  $('.metrics').innerHTML = jobStats();
+  $('#source-warning').innerHTML = sourceNotice();
+  const watching = state.jobs.filter(needsAttention);
+  $('.watch-area').classList.toggle('has-jobs',watching.length > 0);
+  $('#watch-list').innerHTML = jobList(watching,true);
+  const count = state.releases.length;
+  $('#known').textContent = count+' '+t(count===1?'knownOne':'knownMany');
+  renderLogs();
+}
+function jobs() {
+  if (!$('#jobs-list')) {
+    content.innerHTML = heading('jobs','jobsHint',jobButtons())+'<div class="lined" id="jobs-list"></div>';
+  }
+  $('#jobs-list').innerHTML = jobList(state.jobs);
+}
+function logRow(event) {
+  const when = new Date(event.time);
+  const glyph = {info:'info',warning:'warn',error:'error'}[event.level] || 'info';
+  return `<div class="log-row"><time datetime="${esc(event.time)}" title="${esc(when.toLocaleString(language))}">${esc(when.toLocaleTimeString(language,{hour12:false}))}</time>
+    <span class="status ${esc(event.level)}">${icon(glyph)}${esc(t(event.level))}</span>
+    <span class="log-message">${esc(localized(event,'message'))}</span></div>`;
+}
+function matchesLog(event) {
+  if (page==='overview') return !errorsOnly || event.level==='error';
+  return (!logLevel || event.level===logLevel) &&
+    String(localized(event,'message')).toLocaleLowerCase(language).includes(logQuery.trim().toLocaleLowerCase(language));
 }
 function renderLogs() {
   const box = $('#log-list');
   if (!box) return;
-  const events = state.events.slice(page === 'overview' ? -5 : -500).reverse();
-  box.innerHTML = events.map(e => `<div class="log-row">
-    <span class="log-time">${esc(new Date(e.time).toLocaleTimeString(language))}</span>
-    <span class="level ${esc(e.level)}">${esc(t(e.level))}</span>
-    <span class="log-message">${esc(localized(e,'message'))}</span></div>`).join('')
-    || `<div class="empty">${t('noEvents')}</div>`;
+  const overviewMode = page==='overview';
+  const empty = overviewMode && errorsOnly ? 'noErrors' : state.events.length ? 'noLogMatch' : 'noEvents';
+  const events = state.events.filter(matchesLog).slice(overviewMode ? -5 : -500).reverse();
+  if (overviewMode) $('[data-action="errors"]').setAttribute('aria-pressed',String(errorsOnly));
+  box.innerHTML = events.map(logRow).join('') || `<p class="empty">${t(empty)}</p>`;
 }
-function jobButtons() {
-  return button(icon('plus')+t('newJob'),'new','primary') + button(t('clientCode'),'code');
-}
-function overview() {
-  const rs = sortedReleases();
-  const metrics = [
-    ['layers', rs.filter(r=>r.local).length, 'cachedCount'],
-    ['play', state.jobs.filter(j=>['preparing','started'].includes(j.status)).length, 'activeCount'],
-    ['server', rs.length, 'releases']
-  ];
-  content.innerHTML = `<section class="hero">${heroArt()}<div class="hero-copy">
-    <div class="eyebrow"><i class="dot"></i>${t('console')}</div>
-    <h1>${t('deployment')}</h1><p>${t('intro')}</p><div class="hero-actions">${jobButtons()}</div></div></section>
-    <div class="metrics">${metrics.map(([glyph,value,label])=>`<div class="metric">
-      <span class="metric-icon">${icon(glyph)}</span><div><strong>${value}</strong><small>${t(label)}</small></div></div>`).join('')}</div>
-    <section class="section">${heading('catalog','manual',button(t('all'),'images','ghost'),true)}
-      ${rs.length?`<div class="cards">${rs.slice(0,6).map(card).join('')}</div>`:`<div class="panel empty">${t('loading')}</div>`}
-    </section>
-    <section class="section">${heading('recent','events',button(t('fullLog'),'logs','ghost'),true)}
-      <div class="panel log-list" id="log-list"></div></section>`;
+function logs() {
+  if (!$('#log-query')) {
+    content.innerHTML = heading('logs','logsHint')+`
+      <div class="toolbar"><div class="search-wrap">${icon('search')}
+        <input type="search" id="log-query" placeholder="${t('logSearch')}" aria-label="${t('logSearch')}"></div>
+        <select id="log-level" aria-label="${t('levels')}">
+          ${['','info','warning','error'].map(v=>`<option value="${v}">${t(v||'levels')}</option>`).join('')}
+        </select></div><div class="lined" id="log-list"></div>`;
+    $('#log-query').value = logQuery;
+    $('#log-level').value = logLevel;
+    $('#log-query').oninput = e => { logQuery = e.target.value; renderLogs(); };
+    $('#log-level').onchange = e => { logLevel = e.target.value; renderLogs(); };
+  }
   renderLogs();
 }
-function renderCards() {
+function releaseRow(r) {
+  const label = r.local ? (r.url?'cached':'imported') : r.busy?'preparing':r.url?'remote':'missing';
+  const action = r.local ? button(t('configure'),'plan','primary',r.id)
+    : r.busy ? button(t('showLog'),'logs')
+    : r.url ? button(icon('download')+'<span>'+t('download')+'</span>','fetch','secondary',r.id)
+    : button(t('importISO'),'import');
+  return `<article class="release" data-release="${esc(r.id)}">
+    <h2>${esc(nameOf(r))}</h2><span class="version mono">${esc(r.version)}</span>
+    <span class="arch mono">${esc(r.arch)}</span>
+    <span class="status ${label}">${r.local?icon('check'):''}${t(label)}</span>${action}</article>`;
+}
+function renderReleases() {
   const list = sortedReleases().filter(r => (archFilter === 'all' || r.arch === archFilter)
-    && (nameOf(r)+' '+r.version).toLowerCase().includes(filter.toLowerCase()));
-  $('#image-cards').innerHTML = list.map(card).join('') || `<div class="empty">${t('noMatches')}</div>`;
-  describeCards();
+    && (nameOf(r)+' '+r.version+' '+r.arch).toLowerCase().includes(filter.trim().toLowerCase()));
+  const empty = state.refreshing ? 'refreshing' : 'emptyCatalog';
+  $('#image-rows').innerHTML = list.map(releaseRow).join('') ||
+    `<div class="empty">${state.releases.length ? t('noMatches')+button(t('reset'),'reset','ghost') : t(empty)}</div>`;
+  $$('.release').forEach(row => {
+    const b = row.querySelector('button');
+    b.setAttribute('aria-label',[b.textContent,...[...row.children].slice(0,-1).map(e=>e.textContent)].join(' · '));
+  });
 }
 function images() {
   if (!$('#search')) {
     content.innerHTML = heading('images','refreshHint',button(icon('upload')+t('importISO'),'import')
       +button(icon('refresh')+t('refresh'),'refresh','primary')) + `
-    <div class="toolbar"><div class="search-wrap"><input type="search" id="search" placeholder="${t('search')}"
-      aria-label="${t('search')}" aria-keyshortcuts="/" value="${esc(filter)}"><kbd aria-hidden="true">/</kbd></div>
+    <div class="toolbar"><div class="search-wrap">${icon('search')}<input type="search" id="search" placeholder="${t('search')}"
+      aria-label="${t('search')}" value="${esc(filter)}"><kbd aria-hidden="true">/</kbd></div>
     <select id="arch-filter" aria-label="${t('architecture')}"><option value="all">${t('architectures')}</option>
       <option value="amd64">amd64</option><option value="arm64">arm64</option></select></div>
-    <div class="notice" id="source-warning">${t('unavailable')}</div><div id="image-cards" class="cards"></div>`;
+    <div id="source-warning"></div><div id="image-rows" class="lined"></div>`;
     $('#arch-filter').value = archFilter;
-    $('#search').oninput = e => { filter = e.target.value; renderCards(); };
-    $('#arch-filter').onchange = e => { archFilter = e.target.value; renderCards(); };
+    $('#search').oninput = e => { filter = e.target.value; renderReleases(); };
+    $('#arch-filter').onchange = e => { archFilter = e.target.value; renderReleases(); };
   }
-  $('#source-warning').hidden = !state.warnings?.length;
-  renderCards();
-}
-function jobs() {
-  content.innerHTML = heading('jobs','jobsHint',jobButtons()) + `<div class="panel table-wrap">${state.jobs.length
-    ? `<table><thead><tr><th>${t('machine')}</th><th>${t('image')}</th><th>${t('status')}</th></tr></thead><tbody>
-      ${state.jobs.map(j => `<tr><td>${esc(j.host)}</td><td class="mono">${esc(j.release)}</td>
-      <td class="status-${esc(j.status)}">${esc(t(j.status))}${j.error?' · '+esc(localized(j,'error')):''}</td></tr>`).join('')}
-      </tbody></table>`
-    : `<div class="empty">${t('noJobs')}</div>`}</div>`;
+  const refresh = $('[data-action="refresh"]');
+  refresh.disabled = !!state.refreshing;
+  refresh.innerHTML = icon('refresh')+t(state.refreshing?'refreshing':'refresh');
+  $('#source-warning').innerHTML = sourceNotice();
+  renderReleases();
 }
 function settings() {
   // Leave the form mounted during live updates and language changes.
@@ -257,33 +415,32 @@ function settings() {
       <p class="mono" id="base-url"></p><hr><h2 data-text="adminPassword"></h2>
       <form id="password-form">
         <label><span data-text="current"></span><input name="current" type="password" autocomplete="current-password" required></label>
-        <label><span data-text="newPassword"></span><input name="new" type="password" minlength="12" autocomplete="new-password" required></label>
+        <label><span data-text="newPassword"></span><input name="new" type="password" minlength="12" autocomplete="new-password" required><small data-text="passwordHelp"></small></label>
+        <div class="error" role="alert"></div>
         <button class="primary" data-text="change"></button>
-      </form><hr><button class="secondary" data-action="logout" data-text="logout"></button></div>`;
+      </form><hr><button class="secondary" data-action="keyboard" data-text="keyboard"></button> <button class="secondary" data-action="logout" data-text="logout"></button></div>`;
     translateShell();
     $('#password-form').onsubmit = async e => {
       e.preventDefault();
+      const form = e.currentTarget;
+      const submit = form.querySelector('button');
+      submit.disabled = true;
       try {
-        await api('password',Object.fromEntries(new FormData(e.currentTarget)));
+        await api('password',Object.fromEntries(new FormData(form)));
         showLogin();
         toast(t('changed'));
-      } catch (err) { toast(errorText(err)); }
+      } catch (err) { form.querySelector('.error').textContent = errorText(err); }
+      finally { submit.disabled = false; }
     };
   }
   $('#base-url').textContent = state.base;
-}
-function describeCards() {
-  $$('.card').forEach(card => {
-    const b = card.querySelector('button');
-    b.setAttribute('aria-label',[b.textContent, ...[...card.querySelectorAll('h3,.version,.tag')].map(e=>e.textContent)].join(' · '));
-  });
 }
 function focusTarget(el) {
   const release = el.closest('[data-release]')?.dataset.release;
   const action = el.dataset.action;
   return () => {
     if (el.isConnected) return el;
-    if (release) return $$('.card').find(c=>c.dataset.release === release)?.querySelector('button');
+    if (release) return $$('.release').find(c=>c.dataset.release === release)?.querySelector('button');
     if (action) return $$('#content [data-action]').find(b=>b.dataset.action === action);
   };
 }
@@ -299,13 +456,10 @@ function render() {
     else b.removeAttribute('aria-current');
   });
   switch (page) {
-    case 'overview': overview(); describeCards(); break;
+    case 'overview': overview(); break;
     case 'images': images(); break;
     case 'jobs': jobs(); break;
-    case 'logs':
-      content.innerHTML = heading('logs','logsHint')+'<div class="panel log-list" id="log-list"></div>';
-      renderLogs();
-      break;
+    case 'logs': logs(); break;
     case 'settings': settings(); break;
   }
   if (restore && !dialog.open) {
@@ -316,7 +470,7 @@ function render() {
 function modal(title, body, focus='select, input, .form-actions button') {
   if (!dialog.open) opener = focusTarget(document.activeElement);
   $('#modal-content').innerHTML = `<div class="modal-head"><h2 id="modal-heading">${t(title)}</h2>
-    <button class="close" data-action="close" aria-label="${t('close')}">×</button></div>${body}`;
+    <button class="close" type="button" data-action="close" aria-label="${t('close')}">×</button></div>${body}`;
   if (!dialog.open) dialog.showModal();
   (dialog.querySelector(focus) || dialog.querySelector('.close')).focus();
   dialog.scrollTop = 0;
@@ -350,9 +504,22 @@ function planModal(id) {
     <label>DNS<input name="dns" placeholder="10.0.0.1"></label>
     <label>${t('mac')}<input name="mac" placeholder="${t('optional')}"></label>
     <label class="full">${t('mail')}<input name="email" type="email" placeholder="admin@home.arpa"></label>
-    <label class="full">${t('confirmation')}<input name="confirm" placeholder="${t('erase')}" required></label></div>
+    <label class="full">${t('confirmation')}<input name="confirm" autocomplete="off" pattern="ERASE" required><small>${t('erase')}</small></label></div>
     <div class="notice">${t('planWarning')}</div><div class="error" role="alert"></div>
     <div class="form-actions">${button(t('cancel'),'close')}<button class="primary" type="submit">${t('createCode')}</button></div></form>`);
+  const fields = $('#plan-form').elements;
+  function networkHints() {
+    const os = local.find(r=>r.id===fields.release.value)?.os;
+    const proxmox = os==='pve' || os==='pbs';
+    const fixed = proxmox || !!(fields.cidr.value || fields.gateway.value || fields.dns.value);
+    fields.email.required = proxmox;
+    fields.cidr.placeholder = proxmox ? '192.168.1.10/24' : t('dhcp');
+    fields.cidr.required = fields.gateway.required = fields.dns.required = fixed;
+    fields.mac.required = fixed && (os==='ubuntu' || os==='ubuntu-desktop');
+    fields.mac.placeholder = fields.mac.required ? '' : t('optional');
+  }
+  $('#plan-form').oninput = networkHints;
+  networkHints();
   $('#plan-form').onsubmit = async e => {
     e.preventDefault();
     const form = e.currentTarget, submit = form.querySelector('[type=submit]');
@@ -435,6 +602,7 @@ function importModal() {
       if (v.lengthComputable) form.querySelector('.muted').textContent = t('uploading')+' '+Math.round(v.loaded/v.total*100)+' %';
     };
     x.onload = () => {
+      if (x.status === 401) { showLogin(); return; }
       if (x.status === 200) {
         if (form.isConnected) dialog.close();
         toast(t('uploaded'));
@@ -452,7 +620,13 @@ function keyboardHelp() {
     [t('enter')+' / '+t('space'),'activate'], ['/','find'], ['M','navShortcut'], [t('escape'),'dismiss'], ['?','help']
   ];
   modal('keyboard', `<dl class="shortcuts">${rows.map(([keys,label])=>`<div><dt><kbd>${keys}</kbd></dt><dd>${t(label)}</dd></div>`).join('')}</dl>
+    <label class="checkbox"><input type="checkbox" id="keys" ${keysEnabled?'checked':''}>${t('keysEnabled')}</label>
     <p class="muted">${t('shortcutHint')}</p><div class="form-actions">${button(t('close'),'close','primary')}</div>`);
+  $('#keys').onchange = e => {
+    keysEnabled = e.target.checked;
+    savePreference('keys',keysEnabled?'on':'off');
+    applyKeys();
+  };
 }
 document.addEventListener('click', async e => {
   const b = e.target.closest('button');
@@ -461,10 +635,13 @@ document.addEventListener('click', async e => {
     language = b.dataset.lang;
     savePreference('language',language);
     translateShell();
-    if (page === 'images') content.replaceChildren();
+    if (page !== 'settings') content.replaceChildren();
     render();
   }
   const id = b.dataset.id;
+  const fromDialog = !!b.closest('dialog');
+  const current = () => b.isConnected && dialog.open===fromDialog &&
+    !app.classList.contains('hidden');
   try {
     switch (b.dataset.action) {
       case 'theme':
@@ -474,7 +651,33 @@ document.addEventListener('click', async e => {
         break;
       case 'keyboard': keyboardHelp(); break;
       case 'close': dialog.close(); break;
-      case 'images': case 'logs':
+      case 'errors':
+        errorsOnly = !errorsOnly;
+        renderLogs();
+        break;
+      case 'retry':
+        await load();
+        break;
+      case 'sources':
+        modal('sourceTitle',`<ul class="warnings">${state.warnings.map(msg=>'<li>'+esc(msg)+'</li>').join('')}</ul>
+          <div class="form-actions">${button(t('close'),'close','primary')}</div>`);
+        break;
+      case 'reset':
+        $('#search').value = filter = '';
+        $('#arch-filter').value = archFilter = 'all';
+        renderReleases();
+        $('#search').focus();
+        break;
+      case 'search':
+        go('images');
+        $('#search').select();
+        $('#search').focus();
+        break;
+      case 'jobs': case 'images': case 'logs':
+        if (b.dataset.action==='logs') {
+          logLevel = page==='overview' && errorsOnly ? 'error' : '';
+          logQuery = '';
+        }
         dialog.close();
         go(b.dataset.action);
         ($('#search') || content).focus();
@@ -482,16 +685,47 @@ document.addEventListener('click', async e => {
       case 'new': case 'plan': planModal(id); break;
       case 'import': importModal(); break;
       case 'code': {
+        b.disabled = true;
+        b.setAttribute('aria-busy','true');
         const result = await api('codes',{});
-        if (!app.classList.contains('hidden') && (!b.closest('dialog') || dialog.open)) codeModal(result.code,false);
+        if (current()) {
+          codeModal(result.code,false);
+          if (!fromDialog) opener = focusTarget(b);
+        }
         break;
       }
       case 'copy': await copyCode(id); break;
       case 'fetch': downloadModal(id); break;
-      case 'refresh': await api('refresh',{}); toast(t('checking')); setTimeout(load,1500); break;
+      case 'refresh':
+        b.disabled = true;
+        await api('refresh',{});
+        toast(t('checking'));
+        if (stream) scheduleLoad(300);
+        break;
       case 'logout': await api('logout',{}); showLogin(); break;
     }
-  } catch (err) { toast(errorText(err)); }
+  } catch (err) {
+    if (!current()) return;
+    if (dialog.open) {
+      let box = dialog.querySelector('.error');
+      if (!box) {
+        box = document.createElement('p');
+        box.setAttribute('role','alert');
+        box.className = 'error';
+        $('#modal-content').appendChild(box);
+      }
+      box.textContent = errorText(err);
+    } else {
+      opener = null;
+      toast(errorText(err));
+    }
+  } finally {
+    if (b.dataset.action==='code') {
+      b.disabled = false;
+      b.removeAttribute('aria-busy');
+    }
+    if (b.dataset.action==='refresh') b.disabled = !!state.refreshing;
+  }
 });
 
 document.addEventListener('keydown', e => {
@@ -502,20 +736,21 @@ document.addEventListener('keydown', e => {
     e.preventDefault();
     if (el.value) {
       el.value = filter = '';
-      renderCards();
+      renderReleases();
     } else $('#nav [aria-current]').focus();
     return;
   }
   if (el.id === 'search' && (key === 'ArrowDown' || key === 'Enter')) {
-    const first = $('.card button');
+    const first = $('.release button');
     if (first) { e.preventDefault(); first.focus(); }
     return;
   }
   if (el.matches('input, textarea, select') || el.isContentEditable) return;
+  if (!keysEnabled && key.length===1) return;
   if (/^[1-5]$/.test(key)) {
     e.preventDefault();
     go(pages[Number(key)-1]);
-    ($('#search') || content.querySelector('input, button') || $('#nav [aria-current]')).focus();
+    ($('#search') || content.querySelector('input, button:enabled') || $('#nav [aria-current]')).focus();
     return;
   }
   if (key === '/') {
@@ -527,14 +762,13 @@ document.addEventListener('keydown', e => {
   }
   if (key === '?') { e.preventDefault(); keyboardHelp(); return; }
   if (key.toLowerCase() === 'm') { e.preventDefault(); $('#nav [aria-current]').focus(); return; }
-  const group = el.closest('#nav, .cards');
+  const group = el.closest('#nav, #image-rows');
   if (!group || !el.matches('button')) return;
   const items = [...group.querySelectorAll('button')];
   const index = items.indexOf(el);
-  const columns = group.id === 'nav' ? 1 : getComputedStyle(group).gridTemplateColumns.split(' ').length;
   const destinations = {
-    ArrowLeft:index-1, ArrowRight:index+1, ArrowUp:index-columns,
-    ArrowDown:index+columns, Home:0, End:items.length-1
+    ArrowLeft:index-1, ArrowRight:index+1, ArrowUp:index-1,
+    ArrowDown:index+1, Home:0, End:items.length-1
   };
   if (Object.hasOwn(destinations,key)) {
     e.preventDefault();

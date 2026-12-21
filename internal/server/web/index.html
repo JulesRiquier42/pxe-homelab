@@ -9,47 +9,44 @@
   <script src="/app.js" defer></script>
 </head>
 <body>
-  <div id="login" class="login-screen hidden">
-    <div class="login-brand"><span class="brand-mark">P</span><strong>PXE Homelab</strong></div>
-    <div class="login-card">
+  <div id="startup" role="status" data-text="connecting">Connexion au serveur…</div>
+  <main id="login" class="login-screen hidden">
+    <div class="login-wrap">
+      <div class="brand"><span data-icon="mark"></span>PXE Homelab</div>
       <form id="login-form">
-        <div class="eyebrow" data-text="admin"></div>
         <h1 data-text="login"></h1>
         <p data-text="loginHint"></p>
-        <label><span data-text="password"></span><input name="password" type="password" autocomplete="current-password" required></label>
-        <button class="primary wide"><span data-text="signIn"></span><span aria-hidden="true">→</span></button>
+        <label><span data-text="password"></span><input name="password" type="password" autocomplete="current-password" aria-describedby="login-error" required></label>
         <div id="login-error" class="error" role="alert"></div>
+        <button class="primary wide"><span data-text="signIn"></span><span data-icon="right"></span></button>
       </form>
       <div class="preferences"></div>
     </div>
-  </div>
+  </main>
   <div id="app" class="shell hidden">
     <a class="skip" href="#content" data-text="skip"></a>
     <aside class="sidebar">
-      <div class="brand"><span class="brand-mark">P</span><div><strong>PXE Homelab</strong><small data-text="deployment"></small></div></div>
-      <div class="nav-label" data-text="workspace"></div>
+      <div class="brand"><span data-icon="mark"></span>PXE Homelab</div>
+      <button class="quick" data-action="search" aria-keyshortcuts="/"><span data-icon="search"></span><span data-text="findShort"></span><kbd>/</kbd></button>
       <nav id="nav" data-label="navigation">
-        <button data-page="overview"><span data-icon="grid"></span><span data-text="overview"></span></button>
-        <button data-page="images"><span data-icon="layers"></span><span data-text="images"></span></button>
-        <button data-page="jobs"><span data-icon="play"></span><span data-text="jobs"></span></button>
-        <button data-page="logs"><span data-icon="terminal"></span><span data-text="logs"></span></button>
-        <button data-page="settings"><span data-icon="settings"></span><span data-text="settings"></span></button>
+        <button data-page="overview"><span data-icon="grid"></span><span data-text="overview"></span><span class="short" data-text="homePage"></span></button>
+        <button data-page="images"><span data-icon="layers"></span><span data-text="images"></span><span class="short" data-text="shortImages"></span></button>
+        <button data-page="jobs"><span data-icon="play"></span><span data-text="jobs"></span><span class="short" data-text="tracking"></span></button>
+        <button data-page="logs"><span data-icon="terminal"></span><span data-text="logs"></span><span class="short" data-text="logs"></span></button>
+        <button data-page="settings"><span data-icon="settings"></span><span data-text="settings"></span><span class="short" data-text="shortSettings"></span></button>
       </nav>
       <div class="sidebar-foot">
-        <div class="node-label" data-text="server"></div>
-        <div class="node"><span class="node-icon" data-icon="server"></span><div><strong>Arch Linux</strong><small id="node-address">…</small></div><i class="dot"></i></div>
+        <button class="help" data-action="keyboard" data-label="keyboard" aria-keyshortcuts="?"><span data-icon="keyboard"></span><span data-text="shortcuts"></span><kbd>?</kbd></button>
+        <button class="node" id="account" data-label="account"><span data-icon="server"></span><span><strong data-text="server"></strong><small id="node-address"></small></span></button>
       </div>
     </aside>
     <main class="main">
       <header class="topbar">
         <div class="breadcrumb">Console <span>/</span> <strong id="crumb"></strong></div>
-        <div class="top-actions">
-          <span class="online"><i class="dot"></i><span data-text="online"></span></span>
-          <div class="preferences"></div>
-          <button class="tool" data-action="keyboard" data-label="keyboard" aria-keyshortcuts="?"><span data-icon="keyboard"></span></button>
-          <button class="avatar" id="account" data-label="account">A</button>
-        </div>
+        <div class="brand"><span data-icon="mark"></span>PXE Homelab</div>
+        <div class="preferences"></div>
       </header>
+      <div id="connection" role="status" hidden><span></span><button class="ghost" data-action="retry" data-text="retry"></button></div>
       <div id="content" class="content" tabindex="-1"></div>
     </main>
   </div>
