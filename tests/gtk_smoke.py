@@ -57,8 +57,14 @@ def widgets(parent, kind):
 with patch("runtime.inventory", return_value=({"/dev/vda": ("virtual disk",)},
         {"02:00:00:00:00:01": ("eth0", "192.0.2.4", "UP")})):
     ui = Console(Fake(), "amd64", "fr")
-    ui.toggle_language()
+    ui.open()
+    assert ui.feedback.get_visible() and not Fake.requests
     ui.entry.set_text("TEST")
+    ui.toggle_language()
+    assert ui.entry.get_text() == "TEST"
+    ui.toggle_theme()
+    assert ui.light and ui.entry.get_text() == "TEST"
+    ui.toggle_theme()
     ui.open()
     settle()
     assert len(ui.cards) == 1 and len(Fake.requests) == 1
@@ -108,6 +114,23 @@ with patch("runtime.inventory", return_value=({"/dev/vda": ("virtual disk",)},
     assert submit.get_sensitive()
     submit.clicked()
     assert len(Fake.requests) == 2
+    # Missing password is caught before consuming a code.
+    assert ui.feedback.get_visible() and len(Fake.requests) == 2
+    password = next(w for w in widgets(ui.body, Gtk.Entry) if not w.get_visibility())
+    password.set_text("example-only-test")
+    press(Gdk.KEY_F4)
+    assert ui.light and password.get_text() == "example-only-test"
+    submit.clicked()
+    assert not widgets(ui.body, Gtk.Button)[-1].get_sensitive()
+    press(Gdk.KEY_Escape)
+    assert next(w for w in widgets(ui.body, Gtk.ComboBoxText) if w.get_active_id() == "/dev/vda")
+    password = next(w for w in widgets(ui.body, Gtk.Entry) if not w.get_visibility())
+    assert not password.get_text()
+    password.set_text("example-only-test")
+    consent = widgets(ui.body, Gtk.CheckButton)[0]
+    assert not consent.get_active()
+    consent.set_active(True)
+    widgets(ui.body, Gtk.Button)[-1].clicked()
     widgets(ui.body, Gtk.Entry)[0].set_text("ERASE")
     widgets(ui.body, Gtk.Button)[-1].clicked()
     settle()

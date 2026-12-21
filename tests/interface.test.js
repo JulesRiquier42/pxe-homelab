@@ -49,3 +49,55 @@ test('all static UI labels have French and English copy', () => {
     assert.ok(pair.every(label=>typeof label === 'string' && label.trim()),key);
   }
 });
+
+// Exercise the shipped functions without starting a browser or sending requests.
+function consoleUI() {
+  const element = {
+    classList:{toggle(){}}, addEventListener(){},
+    querySelector:()=>({textContent:''})
+  };
+  const ctx = vm.createContext({
+    document:{documentElement:{dataset:{}},querySelector:()=>element,
+      querySelectorAll:()=>[],addEventListener(){}},
+    window:{matchMedia:()=>({matches:true,addEventListener(){}}),addEventListener(){}},
+    location:{hash:''},fetch:()=>new Promise(()=>{}),clearTimeout(){}
+  });
+  vm.runInContext(web('i18n.js'),ctx);
+  vm.runInContext(web('app.js'),ctx);
+  return code=>vm.runInContext(code,ctx);
+}
+
+test('monitoring puts failures first, counts active jobs and does not infer a successful boot', () => {
+  const run = consoleUI();
+  run(`state.jobs = ['ready','started','finished','failed','preparing'].map((status,i) =>
+    ({status,id:String(i),host:'node'+i,release:'arch'}))`);
+  assert.equal(run("orderedJobs(state.jobs.filter(needsAttention)).map(j=>j.status).join()"),'failed,started,preparing');
+  assert.equal(run("state.jobs.filter(activeJob).length"),2);
+  assert.match(run('jobList(state.jobs)'),/démarrage à vérifier/);
+  assert.equal(run('state.jobs[0].status'),'ready');
+});
+
+test('release actions depend on media availability and escape text from the server', () => {
+  const run = consoleUI();
+  run(`const r={name:'<img>',id:'"bad',version:'1',arch:'amd64',url:'https://example.org'}`);
+  assert.match(run("releaseRow(r)"),/data-action="fetch"/);
+  assert.match(run("releaseRow({...r,busy:true})"),/data-action="logs"/);
+  assert.match(run("releaseRow({...r,url:''})"),/data-action="import"/);
+  const local = run("releaseRow({...r,local:true})");
+  assert.match(local,/data-action="plan"/);
+  assert.match(local,/&lt;img&gt;/);
+  assert.doesNotMatch(local,/<img>|data-id=""bad/);
+});
+
+test('log filters use the displayed language and distinguish severity from job state', () => {
+  const run = consoleUI();
+  run(`const entry={level:'info',message:'Échec sur node',messageEn:'Failed on node'};
+       errorsOnly=true`);
+  assert.equal(run('matchesLog(entry)'),false);
+  assert.equal(run("matchesLog({...entry,level:'error'})"),true);
+  run("page='logs'; logQuery='  ÉCHEC  '");
+  assert.equal(run('matchesLog(entry)'),true);
+  assert.equal(run("language='en'; matchesLog(entry)"),false);
+  assert.equal(run("logQuery='failed'; matchesLog(entry)"),true);
+  assert.equal(run("logLevel='warning'; matchesLog(entry)"),false);
+});
