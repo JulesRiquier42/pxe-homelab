@@ -339,7 +339,7 @@ func serveSafe(w http.ResponseWriter, r *http.Request, root, relative string) {
 }
 func (a *App) media(w http.ResponseWriter, r *http.Request) {
 	parts := strings.SplitN(strings.TrimPrefix(r.URL.Path, "/media/"), "/", 2)
-	if len(parts) != 2 || !idRE.MatchString(parts[0]) {
+	if len(parts) != 2 || !idRE.MatchString(parts[0]) || strings.HasSuffix(parts[1], ".part") {
 		http.NotFound(w, r)
 		return
 	}

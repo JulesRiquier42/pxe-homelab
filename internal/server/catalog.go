@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -344,33 +345,136 @@ func (s *source) raspios() {
 func download(ctx context.Context, url, dest, expected string, progress func(int64)) error {
 	return downloadWithSize(ctx, url, dest, expected, func(int64) {}, progress)
 }
-func downloadWithSize(ctx context.Context, url, dest, expected string, size, progress func(int64)) error {
+
+// Request url from the given offset. The client's redirect rules still apply.
+func requestFrom(ctx context.Context, url string, offset int64) (*http.Response, error) {
 	req, e := http.NewRequestWithContext(ctx, "GET", url, nil)
 	if e != nil {
-		return e
+		return nil, e
 	}
-	res, e := httpClient.Do(req)
+	if offset > 0 {
+		req.Header.Set("Range", fmt.Sprintf("bytes=%d-", offset))
+	}
+	return httpClient.Do(req)
+}
+
+// Return the first byte and full size announced by a 206 response.
+// The size is -1 when the server does not know it.
+func contentRange(res *http.Response) (start, size int64, ok bool) {
+	m := regexp.MustCompile(`^bytes ([0-9]+)-[0-9]+/([0-9]+|\*)$`).FindStringSubmatch(res.Header.Get("Content-Range"))
+	if m == nil {
+		return 0, 0, false
+	}
+	start, e := strconv.ParseInt(m[1], 10, 64)
+	if e != nil {
+		return 0, 0, false
+	}
+	if m[2] == "*" {
+		return start, -1, true
+	}
+	size, e = strconv.ParseInt(m[2], 10, 64)
+	return start, size, e == nil
+}
+
+// An interrupted transfer keeps its .part file, and the next call resumes it.
+// The digest always covers the whole file, so a part that no longer matches
+// upstream fails verification and is deleted. Without a digest there is nothing
+// to check an old part against, so those downloads always start over.
+func downloadWithSize(ctx context.Context, url, dest, expected string, size, progress func(int64)) error {
+	part, expected := dest+".part", strings.ToLower(expected)
+	// Never write through a link left in place of the part file.
+	if st, e := os.Lstat(part); e == nil && !st.Mode().IsRegular() {
+		if e = os.Remove(part); e != nil {
+			return e
+		}
+	}
+	flags := os.O_CREATE | os.O_RDWR
+	if expected == "" {
+		flags |= os.O_TRUNC
+	}
+	f, e := os.OpenFile(part, flags, 0600)
 	if e != nil {
 		return e
 	}
-	defer res.Body.Close()
-	if res.StatusCode != 200 {
-		return fmt.Errorf("HTTP %d", res.StatusCode)
-	}
-	size(res.ContentLength)
-	f, e := os.OpenFile(dest+".part", os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0600)
-	if e != nil {
-		return e
-	}
-	defer os.Remove(dest + ".part")
+	keep := false
+	defer func() {
+		f.Close()
+		if !keep {
+			os.Remove(part)
+		}
+	}()
 	h := sha256.New()
+	total, e := io.Copy(h, f)
+	if e != nil {
+		return e
+	}
+	finish := func() error {
+		if e := f.Close(); e != nil {
+			return e
+		}
+		return os.Rename(part, dest)
+	}
+	if total > 0 && hex.EncodeToString(h.Sum(nil)) == expected {
+		return finish()
+	}
+	interrupted := func(e error) error {
+		keep = expected != "" && total > 0
+		return e
+	}
+	restart := func() error {
+		h.Reset()
+		total = 0
+		if e := f.Truncate(0); e != nil {
+			return e
+		}
+		_, e := f.Seek(0, io.SeekStart)
+		return e
+	}
+
+	res, e := requestFrom(ctx, url, total)
+	if e != nil {
+		return interrupted(e)
+	}
+	defer func() { res.Body.Close() }()
+	want := res.ContentLength
+	if total > 0 {
+		start, full, ok := contentRange(res)
+		switch {
+		case res.StatusCode == http.StatusPartialContent && ok && start == total:
+			want = full
+		case res.StatusCode == http.StatusOK:
+			// The server ignored the range and sends the whole file.
+			if e = restart(); e != nil {
+				return e
+			}
+		case res.StatusCode == http.StatusPartialContent || res.StatusCode == http.StatusRequestedRangeNotSatisfiable:
+			// The part does not fit the upstream file. Ask for all of it.
+			if e = restart(); e != nil {
+				return e
+			}
+			res.Body.Close()
+			again, e := requestFrom(ctx, url, 0)
+			if e != nil {
+				return e
+			}
+			res, want = again, again.ContentLength
+		}
+	}
+	// Only a resumed transfer still has bytes on disk here.
+	if res.StatusCode != http.StatusOK && (res.StatusCode != http.StatusPartialContent || total == 0) {
+		return interrupted(fmt.Errorf("HTTP %d", res.StatusCode))
+	}
+	// A resumed transfer only needs room for the missing bytes.
+	if e = requireSpace(filepath.Dir(dest), want-total); e != nil {
+		return interrupted(e)
+	}
+	size(want)
 	buf := make([]byte, 1024*1024)
-	var total, last int64
+	last := total
 	for {
 		n, er := res.Body.Read(buf)
 		if n > 0 {
 			if _, e = f.Write(buf[:n]); e != nil {
-				f.Close()
 				return e
 			}
 			h.Write(buf[:n])
@@ -384,17 +488,38 @@ func downloadWithSize(ctx context.Context, url, dest, expected string, size, pro
 			break
 		}
 		if er != nil {
-			f.Close()
-			return er
+			return interrupted(er)
 		}
 	}
-	if e = f.Close(); e != nil {
-		return e
+	// A server may answer with less than the requested range.
+	if total < want {
+		return interrupted(io.ErrUnexpectedEOF)
 	}
-	if expected != "" && hex.EncodeToString(h.Sum(nil)) != strings.ToLower(expected) {
+	if expected != "" && hex.EncodeToString(h.Sum(nil)) != expected {
 		return fmt.Errorf("SHA256 incorrect")
 	}
-	return os.Rename(dest+".part", dest)
+	return finish()
+}
+
+// Delete parts of downloads nobody resumed for a week. Only safe at startup,
+// before any transfer runs.
+// List the directories instead of using a glob, whose patterns would also
+// match characters of the data directory's own path. Links are never followed.
+func removeStaleParts(dir string) {
+	for _, sub := range []string{dir, filepath.Join(dir, "boot")} {
+		if st, e := os.Lstat(sub); e != nil || !st.IsDir() {
+			continue
+		}
+		entries, _ := os.ReadDir(sub)
+		for _, entry := range entries {
+			if !entry.Type().IsRegular() || !strings.HasSuffix(entry.Name(), ".part") {
+				continue
+			}
+			if info, e := entry.Info(); e == nil && time.Since(info.ModTime()) > 7*24*time.Hour {
+				os.Remove(filepath.Join(sub, entry.Name()))
+			}
+		}
+	}
 }
 func writeJSON(path string, v any) error {
 	b, e := json.Marshal(v)

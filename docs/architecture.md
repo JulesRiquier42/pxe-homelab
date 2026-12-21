@@ -26,7 +26,7 @@ On a graphical setup-code request, `browse: true` includes cross-platform metada
 
 The checksum binds the choice to the selected image. The one-time code authorizes the client. A holder of a client code can request a supported image and start a deployment, so share codes only with trusted operators.
 
-Approved transfers use a temporary `.part` file. The server verifies the SHA-256 digest before renaming it. It prepares the boot assets and marks the image ready. Concurrent preparations of the same ID share the work. A failed transfer stops the job. The operator must explicitly request a retry. The server never upgrades a cached image on a schedule.
+Approved transfers use a temporary `.part` file. The server verifies the SHA-256 digest before renaming it. It prepares the boot assets and marks the image ready. Concurrent preparations of the same ID share the work. A failed transfer stops the job. The operator must explicitly request a retry, which resumes from the `.part` file when the mirror supports range requests. A checksum mismatch deletes the part. Parts left untouched for a week are removed at startup. The server never upgrades a cached image on a schedule.
 
 A client reading local media over the LAN still transfers bytes from the server. OS installers may contact external package repositories. The [compatibility matrix](compatibility.md) lists the main dependencies.
 
