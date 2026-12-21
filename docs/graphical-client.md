@@ -25,12 +25,14 @@ Both clients need wired DHCP, DNS and access to Alpine's main and community repo
 
 ## Use the client
 
+The four steps are **Access**, **Catalog**, **Settings** and **Installation**. The client starts in dark mode. Press **F4** at any step to switch themes for this boot session. On smaller screens the catalog and form use a single column. Scroll through the content above the client log or use Tab to move between controls.
+
 1. Sign in to the server's web console and generate a **Client code**, or prepare a job for one machine and use its installation code.
 2. On UEFI, boot over IPv4 and press **G**. Press **I** instead for the original text flow. On a Pi 5 with the graphical option enabled, the firmware loads Alpine directly. Allow time for the packages and display drivers to load.
 3. Check the keyboard layout with **F3** before entering credentials. Enter the code. A prepared job skips the catalog and form.
 4. Press **/** to search and **F6** to find additional releases. Choose a card and, if it lists multiple versions, select the exact build. **Cached** indicates a local image. **Download** requires an explicit checkbox for that exact version. Opening a card or refreshing the list never starts an OS download. A busy release can be refreshed later.
 5. Choose the disk and interface. Enter the host, domain, account and password. Leave all three IPv4 fields blank for DHCP where supported. Proxmox requires a static address and email. The chosen MAC is used by profiles that support interface matching.
-6. Review the target and type `ERASE` to authorize preparation. This consumes the setup code. If validation fails, generate a fresh code. The server verifies downloaded images before preparing boot files.
+6. Review the target. Choose **Edit** or press Esc to correct the settings. Re-enter the password and renew any download approval after editing. Type `ERASE` and confirm preparation to send the request. Local checks leave the setup code intact. A request rejected during server validation consumes it, so generate a fresh code in that case. The server verifies downloaded images before preparing boot files.
 7. Check the **physical machine, disk model, size and path**. The final button requires the exact phrase shown, such as `ERASE /dev/vda`. Cancel to leave the disk untouched. An approved download may remain cached.
 
 The client excludes read-only, empty and mounted devices, disks with mounted descendants and active stacked devices. It compares the selected disk's model, size, path, device number, serial and WWN where available before handing over. It also checks the configured MAC when present. Avoid hot-plugging devices. The next kernel may enumerate disks differently. Disconnect unrelated storage before unattended deployment.
@@ -50,6 +52,7 @@ Press **/** and type a name, version or both. For example, `ubuntu 24.04` narrow
 | --- | --- |
 | F2 | Switch English and French on the access or catalog screen |
 | F3 | Switch the local keyboard between US and French |
+| F4 | Toggle dark and light mode for this boot session without resetting the form |
 | `/` | Focus the search field and select the current query |
 | Down or Enter in search | Focus the first result |
 | F5 | Refresh the active catalog and hardware list |

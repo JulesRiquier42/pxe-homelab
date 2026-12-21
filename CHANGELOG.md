@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Redesign the web console around live installation monitoring. Overview lists failures and active jobs first, separates catalog warnings from installation errors and flags interrupted updates.
+- Filter log entries by severity and message. Use the responsive navigation on smaller screens and turn off single-key shortcuts in keyboard help.
+- Bring the same visual language to the four-step GTK client. Switch themes with F4, review the target before submission and return to the form without losing non-sensitive settings. Editing clears the password and download approval.
+- Check required fields and password length locally before submitting a graphical installation plan. Keep the final disk-specific erase confirmation.
+
 - Search by name and version in the graphical PXE client. Filter by architecture and cache status, then choose a specific release with the keyboard.
 - Add opt-in publisher discovery with F6, including CentOS Stream, Ubuntu Desktop and Raspberry Pi OS Desktop. Preserve explicit per-image download approval and platform checks.
 
