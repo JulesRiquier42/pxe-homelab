@@ -13,3 +13,25 @@ resolve_pxe_network "" "$addresses"
 [[ $iface == eth1 && $ip == 198.51.100.4 && $network == 198.51.100.0 && $mask == 255.255.255.0 ]]
 PXE_INTERFACE=eth0
 if resolve_pxe_network "$routes" "$addresses" 2>/dev/null; then exit 1; fi
+
+unset PXE_INTERFACE PXE_SERVER_IP
+resolve_pxe_network "$routes" '2: eth0@if37 inet 192.0.2.13/24 scope global eth0'
+[[ $iface == eth0 && $ip == 192.0.2.13 && $network == 192.0.2.0 ]]
+
+ss() {
+  case "$*" in
+    *tcp*) echo "$tcp" ;;
+    *udp*) echo "$udp" ;;
+    *) return 1 ;;
+  esac
+}
+tcp="LISTEN 0 128 127.0.0.1:8080 0.0.0.0:*"
+udp="UNCONN 0 0 0.0.0.0%virbr0:67 0.0.0.0:*"
+check_pxe_ports eth0 192.0.2.13 8080 1
+udp="UNCONN 0 0 0.0.0.0%eth0:67 0.0.0.0:*"
+check_pxe_ports eth0 192.0.2.13 8080 0
+if check_pxe_ports eth0 192.0.2.13 8080 1 2>/dev/null; then exit 1; fi
+for listener in 0.0.0.0 192.0.2.13 '*'; do
+  tcp="LISTEN 0 128 $listener:8080 0.0.0.0:*"
+  if check_pxe_ports eth0 192.0.2.13 8080 0 2>/dev/null; then exit 1; fi
+done

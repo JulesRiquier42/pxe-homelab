@@ -7,7 +7,7 @@ resolve_pxe_network() {
   if [[ -z "$chosen" && -z "$requested" ]]; then
     mapfile -t interfaces < <(awk '{for (i=1; i<NF; i++) if ($i=="dev") print $(i+1)}' <<< "$routes" | sort -u)
     if (( ${#interfaces[@]} != 1 )); then
-      echo "Set PXE_INTERFACE or PXE_SERVER_IP to select the deployment network." >&2
+      echo "Plusieurs routes ou aucune route par défaut. Préciser PXE_INTERFACE ou PXE_SERVER_IP (voir ip -br -4 addr)." >&2
       return 1
     fi
     chosen=${interfaces[0]}
@@ -19,7 +19,7 @@ resolve_pxe_network() {
       if ((dev=="" || dev==$2) && (ip=="" || ip==a[1])) print $2, a[1], a[2]
     }' <<< "$addresses")
   if (( ${#candidates[@]} != 1 )); then
-    echo "Select exactly one local IPv4 address with PXE_SERVER_IP and PXE_INTERFACE." >&2
+    echo "Sélectionner une seule IPv4 locale avec PXE_SERVER_IP et PXE_INTERFACE (voir ip -br -4 addr)." >&2
     return 1
   fi
   local prefix octet bits byte
@@ -41,4 +41,32 @@ resolve_pxe_network() {
   network=${PXE_NETWORK:-$network}
   mask=${PXE_NETMASK:-$mask}
   [[ "$network" =~ ^[0-9.]+$ && "$mask" =~ ^[0-9.]+$ ]]
+}
+
+# ss can include an interface suffix on a wildcard listener (e.g. 0.0.0.0%virbr0).
+check_pxe_ports() {
+  local iface=$1 ip=$2 port=$3 proxy=$4 protocol ports sockets conflict
+  for protocol in tcp udp; do
+    case "$protocol" in
+      tcp) ports="sport = :$port" ;;
+      udp) (( proxy )) || continue; ports='sport = :67 or sport = :69 or sport = :4011' ;;
+    esac
+    sockets=$(ss -H -ln -A "$protocol" "$ports") || return 1
+    conflict=$(awk -v ip="$ip" -v dev="$iface" '
+      {
+        host = $4
+        sub(/:[0-9]+$/, "", host)
+        split(host, a, "%")
+        if ((a[2]=="" || a[2]==dev) && (a[1]==ip || a[1]=="*" || a[1]=="0.0.0.0")) print $4
+      }' <<< "$sockets")
+    if [[ -n $conflict ]]; then
+      echo "Port $protocol déjà utilisé : $conflict" >&2
+      if [[ $protocol == tcp ]]; then
+        echo "Choisir un autre PXE_PORT." >&2
+      else
+        echo "Vérifier le service DHCP/TFTP existant avant d’activer le proxy." >&2
+      fi
+      return 1
+    fi
+  done
 }

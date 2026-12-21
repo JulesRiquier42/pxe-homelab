@@ -6,7 +6,7 @@ Before=pxe-homelab.service
 
 [Service]
 Type=simple
-ExecStart=/usr/bin/dnsmasq --keep-in-foreground --conf-file=/etc/pxe-homelab/dnsmasq.conf
+ExecStart=dnsmasq --keep-in-foreground --conf-file=/etc/pxe-homelab/dnsmasq.conf
 Restart=on-failure
 RestartSec=5
 NoNewPrivileges=true

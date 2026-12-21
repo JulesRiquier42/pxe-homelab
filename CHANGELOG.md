@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Install on Arch Linux, Debian or Ubuntu with optional dependency installation and automatic compilation. Preview the selected LAN and local port conflicts with `--dry-run`.
+- Build a portable Linux bundle for amd64 and arm64. Use `--no-start` to stage a VM or LXC migration before switching the PXE proxy.
+
 - Redesign the web console around live installation monitoring. Overview lists failures and active jobs first, separates catalog warnings from installation errors and flags interrupted updates.
 - Filter log entries by severity and message. Use the responsive navigation on smaller screens and turn off single-key shortcuts in keyboard help.
 - Bring the same visual language to the four-step GTK client. Switch themes with F4, review the target before submission and return to the form without losing non-sensitive settings. Editing clears the password and download approval.

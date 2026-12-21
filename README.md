@@ -1,10 +1,10 @@
 # PXE Homelab
 
-PXE Homelab serves Linux and Proxmox installers over IPv4 from an Arch Linux host. Pick an operating system at the client during network boot, or prepare a deployment in the authenticated web console. The optional dnsmasq proxy supplies boot information while your existing DHCP server continues to assign addresses.
+PXE Homelab serves Linux and Proxmox installers over IPv4 from an Arch Linux, Debian or Ubuntu server. Pick an operating system at the client during network boot, or prepare a deployment in the authenticated web console. The optional dnsmasq proxy supplies boot information while your existing DHCP server continues to assign addresses.
 
 **You decide which images to download.** The server checks official release indexes and checksums at startup and every six hours. Opening or refreshing the catalog transfers metadata only. You can ignore a new release and continue to install your cached version.
 
-[Graphical client](docs/graphical-client.md) · [Supported systems](docs/compatibility.md) · [Raspberry Pi 5](docs/raspberry-pi.md) · [Architecture and security](docs/architecture.md) · [Sources](docs/sources.md) · [Changelog](CHANGELOG.md)
+[Install the server](#install-the-server) · [VM and LXC migration](docs/migration.md) · [Graphical client](docs/graphical-client.md) · [Supported systems](docs/compatibility.md) · [Raspberry Pi 5](docs/raspberry-pi.md) · [Architecture and security](docs/architecture.md) · [Sources](docs/sources.md) · [Changelog](CHANGELOG.md)
 
 ## Choose an installation workflow
 
@@ -55,53 +55,48 @@ Typing in a field or working in a dialog suspends global shortcuts. Closing a di
 
 ## Requirements
 
-- An Arch Linux server with systemd, a stable IPv4 address and enough disk space for images, extracted files and temporary installer copies.
+- An Arch Linux, Debian or Ubuntu server with Bash, systemd, a stable IPv4 address and enough disk space for images, extracted files and temporary installer copies.
 - A trusted wired deployment network with DHCP. Use the bundled proxy on the same broadcast domain as the clients. Check for existing PXE, proxy DHCP or TFTP services before enabling it.
 - A supported amd64 or arm64 UEFI client with IPv4 network boot, or a Raspberry Pi 5 with Ethernet. The supplied iPXE binaries require a firmware configuration that permits them to run. The project does not provision Secure Boot trust.
 - Internet access for the server to discover and download releases. Some installers also retrieve packages from upstream repositories. See [network dependencies](docs/compatibility.md).
 
-The default deployment uses HTTP and TFTP. Restrict access to a trusted LAN or deployment VLAN. Never forward the service to the public Internet. See [security considerations](docs/architecture.md#network-and-access-control).
+The web service uses HTTP by default. The optional proxy also serves TFTP. Restrict access to a trusted LAN or deployment VLAN. Never forward the service to the public Internet. See [security considerations](docs/architecture.md#network-and-access-control).
 
 ## Install the server
 
-### 1. Build on Arch Linux
-
-Run these commands from the repository root as a regular user.
+From a clean checkout or an [unpacked Linux bundle](docs/migration.md#build-and-transfer-the-bundle), preview the configuration as a regular user. Check the detected LAN before running the second command. This example enables UEFI network boot and the graphical client.
 
 ```bash
-sudo pacman -S --needed go make libarchive openssl libisoburn zstd curl dnsmasq iproute2
-make test build
-ip -br -4 addr show
+./deploy/install.sh --dry-run --enable-proxy --enable-gui
+sudo ./deploy/install.sh --install-deps --enable-proxy --enable-gui
 ```
 
-### 2. Choose the network
+The preview lists missing packages and checks local ports without downloading files or changing the host. A minimal system needs `iproute2` for the network preview. Check separately for other PXE responders on the LAN. The installer leaves firewall rules and the existing DHCP server alone.
 
-The installer can detect the subnet and mask from a single IPv4 address on the default route interface. For a server with several interfaces, a VPN or more than one address, explicitly select the deployment LAN with `PXE_INTERFACE` and `PXE_SERVER_IP`. Detection stops if the choice is ambiguous.
+| Option | Effect |
+| --- | --- |
+| `--install-deps` | Install missing packages with pacman on Arch or apt-get on Debian and Ubuntu. Omit to manage packages yourself. |
+| `--enable-proxy` | Serve iPXE via TFTP and supply proxy DHCP. Without this option, provide your own boot infrastructure and chain to `/boot/menu?arch=${buildarch}` on the configured origin. |
+| `--enable-gui` | Add the [graphical client](docs/graphical-client.md). Omit for text mode. |
+| `--enable-pi` | Add the [Raspberry Pi 5](docs/raspberry-pi.md) boot files. Requires `--enable-proxy`. |
+| `--no-start` | Install files without enabling or starting units. Use this to [migrate an existing server](docs/migration.md). |
 
-Find the IPv4 address and interface that clients can reach. Use the corresponding subnet address and dotted netmask. The following values are documentation examples. **Replace them with your own before running the installer.**
+Run `sudo ./deploy/install.sh --install-deps` for HTTP alone. The installer reuses `bin/pxe-homelab` from `make build` if present in a checkout. Otherwise it builds from source in a temporary directory, installing the distribution's Go package if needed with `--install-deps`. The module needs Go 1.24 or newer. [Go toolchain selection](https://go.dev/doc/toolchain) may download a newer compiler. For older distributions or a small guest, use the bundle to skip Go and Make entirely on the server.
 
-| Variable | Example | Meaning |
-| --- | --- | --- |
-| `PXE_SERVER_IP` | `192.0.2.20` | Address assigned to the server, without a prefix length |
-| `PXE_NETWORK` | `192.0.2.0` | Network address of the deployment subnet |
-| `PXE_NETMASK` | `255.255.255.0` | IPv4 subnet mask, here for a /24 |
-| `PXE_INTERFACE` | `enp3s0` | LAN interface for proxy DHCP and TFTP. Omit to detect it from the server IP |
-| `PXE_PORT` | `8080` | TCP port for the web console, boot files and installer responses, 1024 or higher |
+The installer creates a dedicated service account and systemd units. On Debian and Ubuntu the proxy uses `dnsmasq-base` to avoid installing a separate system service. Boot files for the selected options are downloaded and checked against pinned SHA-256 digests. The OS image cache starts empty. On a normal start the installer checks the HTTP boot menu before starting the optional proxy.
+
+### Choose the network if needed
+
+The default is the single IPv4 address of the default route interface on TCP port 8080. With multiple networks, addresses or a VPN, run `ip -br -4 addr show` and select the address reachable by clients. Ambiguous selections stop installation. The subnet and mask are calculated automatically.
 
 ```bash
-sudo env PXE_SERVER_IP=192.0.2.20 PXE_NETWORK=192.0.2.0 \
-  PXE_NETMASK=255.255.255.0 PXE_INTERFACE=enp3s0 PXE_PORT=8080 \
-  ./deploy/install.sh --install-deps --enable-proxy --enable-gui
+# Replace the example address with the server's own LAN address.
+sudo env PXE_SERVER_IP=192.0.2.20 ./deploy/install.sh --install-deps --enable-proxy --enable-gui
 ```
 
-- The example keeps your existing DHCP server and enables the [graphical client in RAM](docs/graphical-client.md) for both UEFI architectures. Omit `--enable-gui` for text mode only.
-- Add `--enable-pi` for Raspberry Pi 5. This requires `--enable-proxy` and uses the graphical client if selected.
-- For the web service alone, run `sudo ./deploy/install.sh --install-deps` with the same network variables. Provide your own boot infrastructure in that case. The iPXE entry point is `/boot/menu?arch=${buildarch}` on the configured server origin.
-- `--install-deps` lets pacman resolve missing runtime dependencies, including `xorriso`, provided by `libisoburn` on Arch. The build still requires Go and Make.
+Use `PXE_INTERFACE` to select an interface, `PXE_PORT` to change the HTTP port, and `PXE_NETWORK` and `PXE_NETMASK` to override the subnet address and dotted mask. Pass the same values to the preview and installation. The service runs unprivileged, so choose a port between 1024 and 65535 that the service account can bind.
 
-The installer creates a dedicated service account and enables the selected systemd units. The proxy option retrieves the pinned iPXE archive. The Pi option adds a pinned Alpine boot environment. These are boot components. The OS image cache starts empty on a fresh install.
-
-### 3. Sign in
+### Sign in
 
 Open the URL printed by the installer, for example `http://192.0.2.20:8080` with the example values above. Read the initial password on the server.
 
@@ -146,7 +141,7 @@ sudo journalctl -u pxe-homelab-proxy -f
 
 The service reads `/etc/pxe-homelab/service.env`. The proxy reads `/etc/pxe-homelab/dnsmasq.conf`. If the address or port changes, also update the URLs in `/srv/pxe-homelab/tftp/autoexec.ipxe` and, when enabled, `/srv/pxe-homelab/tftp/pi5/cmdline.txt`. Update the Pi EEPROM server address if necessary and restart the affected services.
 
-To update the executable, wait for all active installations to finish and back up the [persistent data](docs/architecture.md#storage-and-lifetimes). Review changes before installing.
+For an installation from a bundle, follow the [bundle update instructions](docs/migration.md#update-from-a-bundle). For a source checkout, wait for all active installations to finish and back up the [persistent data](docs/architecture.md#storage-and-lifetimes). Review changes before installing.
 
 ```bash
 git pull --ff-only

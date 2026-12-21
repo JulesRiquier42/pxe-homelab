@@ -1,13 +1,12 @@
 # Graphical PXE client
 
-The optional graphical client runs on the target machine. Alpine Linux loads into RAM and starts a full-screen GTK 3 application on Xorg. The Arch server stores installer media and prepares the installation. Use a keyboard and a display on the target. No desktop, local OS or browser is required on that machine.
+The optional graphical client runs on the target machine. Alpine Linux loads into RAM and starts a full-screen GTK 3 application on Xorg. The PXE server stores installer media and prepares the installation. Use a keyboard and a display on the target. No desktop, local OS or browser is required on that machine.
 
 ## Enable it
 
-On a fresh Arch server, follow the [network and dependency instructions](../README.md#install-the-server) and add the graphical option.
+On a fresh server, follow the [network and dependency instructions](../README.md#install-the-server) and add the graphical option.
 
 ```bash
-make build
 sudo ./deploy/install.sh --install-deps --enable-proxy --enable-pi --enable-gui
 ```
 
