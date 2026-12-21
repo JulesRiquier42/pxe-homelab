@@ -26,7 +26,7 @@ Choose a family, architecture and version that match the file. The server accept
 - **Ubuntu Server** needs the live installer under `casper/`.
 - **Arch Linux** needs the official amd64 image layout under `arch/`.
 - **Rocky Linux** needs the boot ISO with `images/pxeboot/`. Enter the correct major version so the server can select the matching online repository.
-- **Proxmox** needs an ISO compatible with automated installation. Preparation uses `xorriso` and `zstd`, plus disk space for a separate copy per job.
+- **Proxmox** needs an ISO compatible with automated installation. Preparation uses `xorriso` and `zstd`, plus disk space for a separate copy per job. The kernel and initrd are prepared once per ISO and reused.
 
 The ISO importer does not accept Pi disk images. Windows, arbitrary desktop images, legacy BIOS and 32-bit clients are outside the current support matrix.
 
