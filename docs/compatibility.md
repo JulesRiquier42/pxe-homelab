@@ -4,12 +4,12 @@ The catalog combines supported releases discovered from [official sources](sourc
 
 | Operating system | Target | Installation method | Network dependencies and limits |
 | --- | --- | --- | --- |
-| Debian | amd64, arm64 UEFI | Netinst ISO, Debian Installer netboot files and preseed | The approved download includes the netboot kernel and initrd. The installer uses a Debian mirror. |
+| Debian | amd64, arm64 UEFI | Debian Installer netboot files and preseed | The approved download is the netboot kernel and initrd, about 50 MiB. The ISO is not downloaded. The installer uses a Debian mirror. |
 | Ubuntu Server | amd64, arm64 UEFI | Live server ISO and NoCloud autoinstall | The client reads the ISO from the PXE server. Static addressing requires a MAC address. |
 | Ubuntu Desktop (F6) | amd64, arm64 UEFI when published | Live desktop ISO and NoCloud autoinstall | Uses the Ubuntu profile with desktop media from 24.04 onwards. Allow RAM for the live ISO. |
-| CentOS Stream (F6) | amd64, arm64 UEFI | Boot ISO and Kickstart | Uses the matching online Stream BaseOS repository. |
+| CentOS Stream (F6) | amd64, arm64 UEFI | Boot ISO and Kickstart | Uses the matching online Stream BaseOS repository. The installer image comes from the PXE server. |
 | Arch Linux | amd64 UEFI | Official ISO and an installation script | Pacstrap uses package mirrors. The script creates an EFI partition and an ext4 root, and rejects removable disks. |
-| Rocky Linux | amd64, arm64 UEFI | Boot ISO and Kickstart | The installer uses a matching online BaseOS repository. |
+| Rocky Linux | amd64, arm64 UEFI | Boot ISO and Kickstart | The installer uses a matching online BaseOS repository. The installer image comes from the PXE server. Entries cached before this was added keep loading it online. |
 | Proxmox VE | amd64, arm64 when published | Prepared ISO and TOML answers | Requires a compatible automated installer, static IPv4 and email. Uses one ext4 disk. |
 | Proxmox Backup Server | amd64 when published | Prepared ISO and TOML answers | Same deployment requirements as Proxmox VE. |
 | Raspberry Pi OS Desktop (F6) | Raspberry Pi 5, arm64 | XZ disk image and native Pi writer | Uses the Raspberry Pi OS first-boot profile. |

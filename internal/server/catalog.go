@@ -31,6 +31,7 @@ type Release struct {
 	KernelURL string `json:"kernelUrl,omitempty"`
 	InitrdURL string `json:"initrdUrl,omitempty"`
 	Repo      string `json:"repo,omitempty"`
+	Stage2    bool   `json:"-"` // the installer image was extracted next to the kernel
 }
 
 var httpClient = &http.Client{Timeout: 3 * time.Hour, CheckRedirect: func(r *http.Request, via []*http.Request) error {
